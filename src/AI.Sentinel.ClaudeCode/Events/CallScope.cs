@@ -18,8 +18,10 @@ internal sealed record CallScope(RepositoryScope? Scope, bool Forwards, string? 
 {
     /// <summary>
     /// Reads the scope of a call in <paramref name="workingDirectory"/>. With a server configured the node map comes from the state folder
-    /// whether or not the resident process is on, as <see cref="HookProfiles.Open"/> reads it. Without a server a map cached for the
-    /// resident process is used when there is one, and otherwise nothing is strict. In strict mode the hook forwards nothing when it cannot
+    /// whether or not the resident process is on, as <see cref="HookProfiles.Open"/> reads it. Without a server the scope is
+    /// <see cref="RepositoryScope.Open"/>'s, the one the repository policy and the session-start notice use: a cached map counts only
+    /// while the resident process is on, and otherwise nothing is strict. Reading the state folder then would also create it on a PC that
+    /// never had a server. In strict mode the hook forwards nothing when it cannot
     /// tell: a server is configured and no map is cached, or anything fails while reading, which is returned as the
     /// <see cref="Problem"/>. Never throws.
     /// </summary>
