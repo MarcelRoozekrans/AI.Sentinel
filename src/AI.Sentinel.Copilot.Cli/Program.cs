@@ -289,12 +289,20 @@ public static class Program
 
     /// <summary>Every hook process records to the shared local audit file unless
     /// <c>SENTINEL_HOOK_AUDIT_SQLITE=off</c>. Opening never throws for an unusable path; settings
-    /// problems are returned in <paramref name="problems"/> and session problems are on the result.</summary>
+    /// problems are returned in <paramref name="problems"/> and session problems are on the result. In strict repository mode, or when
+    /// the hook cannot tell, no forwarder is opened, so every entry of the call stays on the PC, the error paths' included (#711).</summary>
     private static LocalAuditSession OpenAudit(out List<string> problems)
     {
         problems = [];
-        var settings = LocalAudit.ReadSettings(BuildHookEnvVars(), "SENTINEL_HOOK_", LocalAudit.DefaultDatabasePath(), problems);
-        return LocalAudit.Open(settings, AuditSources.Copilot);
+        var env = BuildHookEnvVars();
+        var settings = LocalAudit.ReadSettings(env, "SENTINEL_HOOK_", LocalAudit.DefaultDatabasePath(), problems);
+        var forward = RepositoryScope.ForwardsAudit(env, Directory.GetCurrentDirectory(), out var scopeProblem);
+        if (scopeProblem is not null)
+        {
+            problems.Add(scopeProblem);
+        }
+
+        return LocalAudit.Open(settings, AuditSources.Copilot, forward: forward);
     }
 
     /// <summary>Entries are forwarded on background tasks; wait (bounded) so an NDJSON line is on disk

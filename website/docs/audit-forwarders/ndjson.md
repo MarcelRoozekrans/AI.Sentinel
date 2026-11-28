@@ -45,6 +45,8 @@ The forwarder is **not** wrapped in `BufferingAuditForwarder` — file appends a
 
 Several processes, and several forwarders in one process, can append to the same file on Windows, Linux and macOS. The Claude Code and Copilot hooks and the MCP proxy can all point `SENTINEL_HOOK_AUDIT_NDJSON` / `SENTINEL_MCP_AUDIT_NDJSON` at one path.
 
+The hooks write no line for a call in [strict repository mode](../integrations/claude-code#which-policy-applies): its entries stay in the local audit database only.
+
 Each batch is appended under a lock file next to the NDJSON file, `<file>.lock`:
 
 1. The forwarder opens `<file>.lock` exclusively, retrying with a short backoff while another writer holds it.

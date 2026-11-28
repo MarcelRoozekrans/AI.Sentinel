@@ -178,4 +178,40 @@ public class StrictRepositoryModeTests : IDisposable
         Assert.Contains("node map is unreadable", stderr.ToString(), StringComparison.Ordinal);
         Assert.True(SessionStartCommand.Matches(["session-start"]));
     }
+
+    [Fact]
+    public void Without_a_server_a_cached_map_keeps_the_audit_of_an_unowned_repository_on_the_PC()
+    {
+        var unowned = RepositoryTestSupport.Repo(_root, "unowned", "git@github.com:acme/unowned.git");
+        var owned = RepositoryTestSupport.Repo(_root, "owned", "git@github.com:acme/owned.git");
+        CacheMap();
+
+        Assert.False(RepositoryScope.ForwardsAudit(Env(), unowned, out var unownedProblem));
+        Assert.True(RepositoryScope.ForwardsAudit(Env(), owned, out var ownedProblem));
+        Assert.True(RepositoryScope.ForwardsAudit(Env(strict: "off"), unowned, out var offProblem));
+        Assert.Null(unownedProblem);
+        Assert.Null(ownedProblem);
+        Assert.Null(offProblem);
+    }
+
+    [Fact]
+    public void Without_a_server_or_a_cached_map_the_audit_is_forwarded()
+    {
+        var unowned = RepositoryTestSupport.Repo(_root, "unowned", "git@github.com:acme/unowned.git");
+
+        Assert.True(RepositoryScope.ForwardsAudit(Env(), unowned, out var problem));
+        Assert.Null(problem);
+    }
+
+    [Fact]
+    public void A_map_that_cannot_be_read_keeps_the_audit_on_the_PC_and_says_why()
+    {
+        var owned = RepositoryTestSupport.Repo(_root, "owned", "git@github.com:acme/owned.git");
+        CacheMap();
+        File.WriteAllText(Path.Combine(ResidentPaths.Directory(ResidentSettings.FromEnvironment(Env())!), ResidentState.NodesFile), "garbage");
+
+        Assert.False(RepositoryScope.ForwardsAudit(Env(), owned, out var problem));
+        Assert.StartsWith("No audit forwarder gets this call's entries", problem, StringComparison.Ordinal);
+        Assert.Contains(nameof(InvalidDataException), problem, StringComparison.Ordinal);
+    }
 }

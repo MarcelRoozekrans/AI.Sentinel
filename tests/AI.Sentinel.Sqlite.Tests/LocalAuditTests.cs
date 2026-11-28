@@ -225,6 +225,25 @@ public sealed class LocalAuditTests : IDisposable
     }
 
     [Fact]
+    public async Task Open_WithoutForwarding_RecordsLocallyAndOpensNoForwarder()
+    {
+        var dbPath = Path.Combine(_root, "audit.db");
+        var ndjsonPath = Path.Combine(_root, "audit.ndjson");
+        await using (var session = LocalAudit.Open(
+            new LocalAuditSettings(dbPath, ndjsonPath, DefaultCap), AuditSources.ClaudeCode, forward: false))
+        {
+            await session.Store.AppendAsync(Make("e1"), TestContext.Current.CancellationToken);
+            await session.FlushAsync(TimeSpan.FromSeconds(1));
+            Assert.Empty(session.Forwarders);
+            Assert.Empty(session.Problems);
+        }
+
+        Assert.False(File.Exists(ndjsonPath));
+        await using var store = new SqliteAuditStore(new SqliteAuditStoreOptions { DatabasePath = dbPath });
+        Assert.Equal("e1", Assert.Single(await ReadAllAsync(store)).Id);
+    }
+
+    [Fact]
     public async Task Open_SqliteOff_UsesTheRingBuffer()
     {
         await using var session = LocalAudit.Open(new LocalAuditSettings(null, null, DefaultCap), AuditSources.Copilot);

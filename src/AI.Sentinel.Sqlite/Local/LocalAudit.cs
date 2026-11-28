@@ -54,12 +54,14 @@ internal static class LocalAudit
     /// <param name="source">One of <see cref="AuditSources"/>, stamped on every entry.</param>
     /// <param name="onProblem">Optional. Invoked once per distinct problem as it is recorded, including
     /// problems found during this call, so a long-running CLI can report them without waiting for shutdown.</param>
-    public static LocalAuditSession Open(LocalAuditSettings settings, string source, Action<string>? onProblem = null)
+    /// <param name="forward">False opens no forwarder, whatever <paramref name="settings"/> say: the entries stay in the local store. A
+    /// hook passes false in strict repository mode, where nothing may leave the PC.</param>
+    public static LocalAuditSession Open(LocalAuditSettings settings, string source, Action<string>? onProblem = null, bool forward = true)
     {
         ArgumentNullException.ThrowIfNull(settings);
         var problems = new LocalAuditProblems(onProblem);
         var store = OpenStore(settings, problems);
-        var forwarders = OpenForwarders(settings, problems);
+        List<IAuditForwarder> forwarders = forward ? OpenForwarders(settings, problems) : [];
         return new LocalAuditSession(store, source, forwarders, problems);
     }
 
