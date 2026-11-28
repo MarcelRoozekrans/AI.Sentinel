@@ -36,45 +36,6 @@ internal sealed record RepositoryScope(string Repository, string Node, bool Stri
             : null;
     }
 
-    /// <summary>
-    /// Whether the audit entries of a call in <paramref name="workingDirectory"/> may go to the configured audit forwarders (#711). Strict
-    /// repository mode keeps the local audit and passes no forwarder, because a forwarder can send entries off the PC. With a server
-    /// configured the node map in the state folder says which node owns the repository, read whether or not the resident process is on, as
-    /// <see cref="HookProfiles.Open"/> reads it. Without a server a cached map is used when there is one, and otherwise nothing is strict.
-    /// When the hook cannot tell, because a server is configured and no map is cached or because anything fails while reading, it forwards
-    /// nothing, and a failure is returned in <paramref name="problem"/> for the hook to report with its other audit problems.
-    /// </summary>
-    /// <param name="env">The <c>SENTINEL_HOOK_</c> settings.</param>
-    /// <param name="workingDirectory">The working directory of the hook.</param>
-    /// <param name="problem">Why the hook could not tell, or <see langword="null"/>.</param>
-    public static bool ForwardsAudit(IReadOnlyDictionary<string, string?> env, string workingDirectory, out string? problem)
-    {
-        ArgumentNullException.ThrowIfNull(env);
-        problem = null;
-        if (!StrictFrom(env))
-        {
-            return true;
-        }
-
-        try
-        {
-            if (!HookProfiles.ServerConfigured(env))
-            {
-                return Open(env, workingDirectory) is not { Strict: true };
-            }
-
-            return Resident.ResidentState.Open(Resident.ResidentSettings.Always(env)).ReadNodeMap() is { } map
-                && Resolve(workingDirectory, map, strictMode: true).SendsEvents;
-        }
-#pragma warning disable CA1031 // Any failure means the hook cannot tell whether the repository is strict, so nothing may leave the PC.
-        catch (Exception e)
-#pragma warning restore CA1031
-        {
-            problem = $"No audit forwarder gets this call's entries: the hook cannot tell whether a node owns the repository, so it keeps them on this PC. {e.GetType().Name}: {e.Message}";
-            return false;
-        }
-    }
-
     /// <summary>Resolves the scope of <paramref name="workingDirectory"/> from the git files and the cached <paramref name="map"/>.</summary>
     public static RepositoryScope Resolve(string workingDirectory, NodeMap map, bool strictMode)
     {

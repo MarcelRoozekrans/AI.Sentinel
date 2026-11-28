@@ -186,9 +186,9 @@ public class StrictRepositoryModeTests : IDisposable
         var owned = RepositoryTestSupport.Repo(_root, "owned", "git@github.com:acme/owned.git");
         CacheMap();
 
-        Assert.False(RepositoryScope.ForwardsAudit(Env(), unowned, out var unownedProblem));
-        Assert.True(RepositoryScope.ForwardsAudit(Env(), owned, out var ownedProblem));
-        Assert.True(RepositoryScope.ForwardsAudit(Env(strict: "off"), unowned, out var offProblem));
+        Assert.False(Forwards(Env(), unowned, out var unownedProblem));
+        Assert.True(Forwards(Env(), owned, out var ownedProblem));
+        Assert.True(Forwards(Env(strict: "off"), unowned, out var offProblem));
         Assert.Null(unownedProblem);
         Assert.Null(ownedProblem);
         Assert.Null(offProblem);
@@ -199,7 +199,7 @@ public class StrictRepositoryModeTests : IDisposable
     {
         var unowned = RepositoryTestSupport.Repo(_root, "unowned", "git@github.com:acme/unowned.git");
 
-        Assert.True(RepositoryScope.ForwardsAudit(Env(), unowned, out var problem));
+        Assert.True(Forwards(Env(), unowned, out var problem));
         Assert.Null(problem);
     }
 
@@ -210,8 +210,33 @@ public class StrictRepositoryModeTests : IDisposable
         CacheMap();
         File.WriteAllText(Path.Combine(ResidentPaths.Directory(ResidentSettings.FromEnvironment(Env())!), ResidentState.NodesFile), "garbage");
 
-        Assert.False(RepositoryScope.ForwardsAudit(Env(), owned, out var problem));
+        Assert.False(Forwards(Env(), owned, out var problem));
         Assert.StartsWith("No audit forwarder gets this call's entries", problem, StringComparison.Ordinal);
         Assert.Contains(nameof(InvalidDataException), problem, StringComparison.Ordinal);
+    }
+
+    private static bool Forwards(Dictionary<string, string?> env, string folder, out string? problem)
+    {
+        var call = AI.Sentinel.ClaudeCode.Events.CallScope.Read(env, folder);
+        problem = call.Problem;
+        return call.Forwards;
+    }
+
+    [Fact]
+    public void A_call_routes_with_the_map_it_opened_the_audit_with_even_when_the_map_changes()
+    {
+        var owned = RepositoryTestSupport.Repo(_root, "owned", "git@github.com:acme/owned.git");
+        var env = Env();
+        env["SENTINEL_HOOK_SERVER_URL"] = "https://sentinel.example.com";
+        env["SENTINEL_HOOK_OIDC_ISSUER"] = "https://login.example.com";
+        env["SENTINEL_HOOK_OIDC_CLIENT_ID"] = "plugin";
+        CacheMap();
+        var call = AI.Sentinel.ClaudeCode.Events.CallScope.Read(env, owned);
+
+        ResidentState.Open(ResidentSettings.FromEnvironment(Env())!).WriteNodeMap(new NodeMap([new("github.com/acme/other", "node-b")]));
+
+        Assert.True(call.Forwards);
+        Assert.Equal(("shell", "node-a"), call.Route(env, AI.Sentinel.ClaudeCode.Policy.PolicyClis.ClaudeCode, "Bash"));
+        Assert.False(AI.Sentinel.ClaudeCode.Events.CallScope.Read(env, owned).Forwards);
     }
 }
