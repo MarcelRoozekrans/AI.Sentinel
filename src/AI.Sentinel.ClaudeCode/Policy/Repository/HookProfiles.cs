@@ -57,7 +57,7 @@ internal sealed record HookProfiles(RepositoryPolicy? Repository, FailModeContex
 
     /// <summary>True when a server is set, or sign-in settings are set that cannot be used: a profile is expected then, and a missing
     /// one must not read as no server.</summary>
-    private static bool ServerConfigured(IReadOnlyDictionary<string, string?> env) =>
+    internal static bool ServerConfigured(IReadOnlyDictionary<string, string?> env) =>
         SignIn.SignInSettings.FromEnvironment(env, out var problem) is not null || problem is not null;
 
     // A cached map is only written once the PC has a server, so without one this is what it was before #729.

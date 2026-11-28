@@ -178,7 +178,7 @@ Use it during initial wiring to confirm the hook actually runs — Copilot's hoo
 Same as the Claude Code adapter: the hook records findings, authorization denials and approval holds to `ai-sentinel/audit.db` under the per-user data folder by default, with `Source` set to `copilot`. Allowed calls are not recorded. The variables are the same three, shared with `sentinel-hook`:
 
 - **SQLite** — `SENTINEL_HOOK_AUDIT_SQLITE=/home/me/.local/share/ai-sentinel/copilot.db` moves the database; `off` disables it
-- **NDJSON copy** — `SENTINEL_HOOK_AUDIT_NDJSON=/var/log/ai-sentinel/copilot.ndjson`
+- **NDJSON copy** — `SENTINEL_HOOK_AUDIT_NDJSON=/var/log/ai-sentinel/copilot.ndjson`. A call in strict repository mode gets no copy, as with `sentinel-hook`
 - **Size cap** — `SENTINEL_HOOK_AUDIT_MAX_MB` (default `100`, `0` for no cap)
 - **Programmatic** — reference `AI.Sentinel.Copilot` library directly
 

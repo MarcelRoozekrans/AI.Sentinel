@@ -13,6 +13,7 @@ using AI.Sentinel.Approvals.Sqlite;
 using AI.Sentinel.Audit;
 using AI.Sentinel.Sqlite.Local;
 using AI.Sentinel.ClaudeCode;
+using AI.Sentinel.ClaudeCode.Events;
 using AI.Sentinel.ClaudeCode.Policy;
 using AI.Sentinel.ClaudeCode.Policy.Rego;
 using AI.Sentinel.ClaudeCode.Policy.Repository;
@@ -106,7 +107,7 @@ public static class Program
         var config = HookConfig.FromEnvironment(hookEnv);
 
         // Opened before anything below can fail, so a PreToolUse blocked for an internal error is recorded too.
-        var audit = OpenAudit(out var auditProblems);
+        var audit = OpenAudit(hookEnv, out var auditProblems, out var callScope);
         await using var _audit = audit.ConfigureAwait(false);
 
         // Sentinel cannot evaluate a call it cannot read, so unreadable input blocks a PreToolUse too.
@@ -123,7 +124,7 @@ public static class Program
             return 1;
         }
 
-        RouteEvents(audit, hookEnv, input.ToolName);
+        RouteEvents(audit, hookEnv, callScope, input.ToolName);
 
         // A config that fails to load must not quietly drop every approval rule, so on PreToolUse it blocks.
         var (approvalConfig, configPath, configError) = TryLoadApprovalConfig();
@@ -284,9 +285,9 @@ public static class Program
 
     /// <summary>With a server configured and a repository that may send events, every entry of this call is routed to the server by the
     /// resident process (#661). Strict repository mode, or no server, routes nothing.</summary>
-    private static void RouteEvents(LocalAuditSession audit, Dictionary<string, string?> hookEnv, string? toolName)
+    private static void RouteEvents(LocalAuditSession audit, Dictionary<string, string?> hookEnv, CallScope callScope, string? toolName)
     {
-        if (AI.Sentinel.ClaudeCode.Events.EventRouting.Resolve(hookEnv, PolicyClis.ClaudeCode, toolName, Directory.GetCurrentDirectory()) is { } route)
+        if (callScope.Route(hookEnv, PolicyClis.ClaudeCode, toolName) is { } route)
         {
             audit.RouteEvents(route.ToolKind, route.Node);
         }
@@ -294,12 +295,20 @@ public static class Program
 
     /// <summary>Every hook process records to the shared local audit file unless
     /// <c>SENTINEL_HOOK_AUDIT_SQLITE=off</c>. Opening never throws for an unusable path; settings
-    /// problems are returned in <paramref name="problems"/> and session problems are on the result.</summary>
-    private static LocalAuditSession OpenAudit(out List<string> problems)
+    /// problems are returned in <paramref name="problems"/> and session problems are on the result. In strict repository mode, or when
+    /// the hook cannot tell, no forwarder is opened, so every entry of the call stays on the PC, the error paths' included (#711). The
+    /// <paramref name="callScope"/> it decides that by is the one the call's events are routed with, so both read one node map.</summary>
+    private static LocalAuditSession OpenAudit(Dictionary<string, string?> hookEnv, out List<string> problems, out CallScope callScope)
     {
         problems = [];
-        var settings = LocalAudit.ReadSettings(BuildHookEnvVars(), "SENTINEL_HOOK_", LocalAudit.DefaultDatabasePath(), problems);
-        return LocalAudit.Open(settings, AuditSources.ClaudeCode);
+        var settings = LocalAudit.ReadSettings(hookEnv, "SENTINEL_HOOK_", LocalAudit.DefaultDatabasePath(), problems);
+        callScope = CallScope.Read(hookEnv, Directory.GetCurrentDirectory());
+        if (callScope.Problem is { } scopeProblem)
+        {
+            problems.Add(scopeProblem);
+        }
+
+        return LocalAudit.Open(settings, AuditSources.ClaudeCode, forward: callScope.Forwards);
     }
 
     /// <summary>Entries are forwarded on background tasks; wait (bounded) so an NDJSON line is on disk
