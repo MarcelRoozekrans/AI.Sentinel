@@ -244,7 +244,7 @@ internal sealed class EventForwarder(
             return new Start(stored.Sequence, true, file, stored.Gap, stored.Hash);
         }
 
-        var skipped = sameFile ? await CountUnsentAsync(stored.Sequence, probe.LastAssigned, ct).ConfigureAwait(false) : null;
+        var skipped = sameFile ? await CountUnsentAsync(stored.Sequence, probe.LastAssigned, file, ct).ConfigureAwait(false) : null;
         if (sameFile && skipped is null)
         {
             return new Start(0, false, null, null, null) { Stop = new ForwardResult(0, 0, Failed: true) };
@@ -255,14 +255,15 @@ internal sealed class EventForwarder(
     }
 
     /// <summary>The entries after <paramref name="after"/> up to <paramref name="until"/> that would have been sent: those the hook
-    /// routed, and those retention deleted, whose route is not known any more. <see langword="null"/> when the audit cannot be read.</summary>
-    private async Task<long?> CountUnsentAsync(long after, long until, CancellationToken ct)
+    /// routed, and those retention deleted, whose route is not known any more. <see langword="null"/> when the audit cannot be read or is
+    /// no longer <paramref name="file"/>: the pass then stops without a new binding, and the next one starts over.</summary>
+    private async Task<long?> CountUnsentAsync(long after, long until, string file, CancellationToken ct)
     {
         var (count, at) = (0L, after);
         while (at < until)
         {
             var page = await source.ReadAfterAsync(at, batchSize, ct).ConfigureAwait(false);
-            if (page.ReadFailed)
+            if (page.ReadFailed || !string.Equals(page.FileId, file, StringComparison.Ordinal))
             {
                 return null;
             }

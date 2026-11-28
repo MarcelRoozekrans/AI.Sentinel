@@ -178,6 +178,35 @@ public sealed class EventCursorBindingTests : IDisposable
     }
 
     [Fact]
+    public async Task A_file_replaced_while_the_skip_is_counted_stops_the_pass_and_keeps_the_old_binding()
+    {
+        await AppendAsync(1);
+        await To(_a, ServerA).ForwardAsync(CancellationToken.None);
+        await AppendAsync(2);
+        var swapping = new EventForwarder(
+            new FileSwappedAfterFirstRead(new SqliteAuditSource(_db)), new EventCursor(_dir), new HttpClient(_b), ServerB, () => _organisation,
+            _ => false, _log.Add);
+
+        var result = await swapping.ForwardAsync(CancellationToken.None);
+
+        Assert.True(result.Failed);
+        Assert.Empty(_b.Requests);
+        Assert.Equal(ServerA.GetLeftPart(UriPartial.Path), new EventCursor(_dir).ReadContent()!.Server);
+    }
+
+    /// <summary>Reads the audit, but from the second read on reports another file, as if it was replaced in between.</summary>
+    private sealed class FileSwappedAfterFirstRead(IAuditSource inner) : IAuditSource
+    {
+        private int _reads;
+
+        public async Task<AuditPage> ReadAfterAsync(long after, int limit, CancellationToken ct)
+        {
+            var page = await inner.ReadAfterAsync(after, limit, ct);
+            return ++_reads == 1 ? page : page with { FileId = "another-file" };
+        }
+    }
+
+    [Fact]
     public async Task A_server_change_with_nothing_unsent_reports_no_gap()
     {
         await AppendAsync(2);
