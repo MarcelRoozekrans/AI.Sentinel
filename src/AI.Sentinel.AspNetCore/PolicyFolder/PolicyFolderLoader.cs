@@ -22,7 +22,6 @@ internal sealed class PolicyFolderLoader
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly Channel<byte> _signal = Channel.CreateBounded<byte>(new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropWrite });
     private PublishedConfiguration? _current;
-    private long _sequence;
     private string? _lastRejected;
 
     /// <param name="folder">The policy folder; it may be a link, as git-sync's is.</param>
@@ -194,8 +193,7 @@ internal sealed class PolicyFolderLoader
 
     private async Task<PassResult> PublishAsync(ConfigurationFiles files, ConfigurationVerdict verdict, CancellationToken ct)
     {
-        // The implicit version is a candidate until the publish is in the audit log; a failed audit leaves the sequence as it was.
-        var version = verdict.Nodes!.Version ?? _sequence + 1;
+        var version = verdict.Nodes!.Version;
         var configuration = new PublishedConfiguration(
             verdict.Organisation!, version, files.Fingerprint, verdict.Module!, verdict.ModuleHash!, verdict.Modules!, verdict.Nodes!);
         try
@@ -208,11 +206,6 @@ internal sealed class PolicyFolderLoader
         {
             _log.LogError("The publish could not be written to the audit log ({Error}); not published.", e.GetType().Name);
             return PassResult.Retry;
-        }
-
-        if (verdict.Nodes.Version is null)
-        {
-            _sequence = version;
         }
 
         Volatile.Write(ref _current, configuration);

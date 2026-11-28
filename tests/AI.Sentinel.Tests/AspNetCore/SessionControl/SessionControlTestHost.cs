@@ -27,6 +27,7 @@ internal sealed class SessionControlTestHost : IAsyncDisposable
     public const string Nodes = """
         {
           "organisation": "acme",
+          "version": 1,
           "nodes": [
             {"id": "acme", "kind": "organisation"},
             {"id": "team-a", "kind": "team"},

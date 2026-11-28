@@ -174,7 +174,7 @@ The `roles` list in `nodes.json` binds groups to roles on nodes:
 
 An administrator holds the role on every node, a team lead on their team, and everyone else is a developer. Only an administrator, or a team lead of the node that owns the repository, can pause and release a session of it. The audit export needs the administrator role. The bindings are read from the configuration that is current at each check, so a change in git changes who may do what, with no restart.
 
-Raise `version` with every change you commit. A plugin applies a profile only when its configuration version is higher than the one it holds, or equal and issued later. Without `version` the server counts its publishes in memory, so after a server restart it starts again at 1, and a plugin that holds a higher version keeps its old profile until the count passes it. See [Roles on nodes](./claude-code#roles-on-nodes).
+`version` is required. Raise it with every change you commit. A plugin applies a profile only when its configuration version is higher than the one it holds, or equal and issued later. A `nodes.json` without `version`, or with one below 1, is not published: the last good configuration stays in force, and the refusal is logged and written to the audit log as a `rejected_publish` entry with the reason `invalid_node_configuration`. See [Roles on nodes](./claude-code#roles-on-nodes).
 
 ## 6. The plugin on each PC
 

@@ -8,7 +8,7 @@ internal sealed class NodeConfigurationWire
     [JsonPropertyName("organisation")]
     public string? Organisation { get; set; }
 
-    /// <summary>Optional. A configuration version the filler states; the server counts its own publishes when it is absent.</summary>
+    /// <summary>Required. The configuration version, a whole number of at least 1 that the filler raises with every change.</summary>
     [JsonPropertyName("version")]
     public long? Version { get; set; }
 
