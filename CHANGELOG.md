@@ -9,6 +9,13 @@ Subsequent entries are generated automatically by
 [release-please](https://github.com/googleapis/release-please) from
 [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [6.9.4](https://github.com/MarcelRoozekrans/AI.Sentinel/compare/v6.9.3...v6.9.4) (2026-11-28)
+
+
+### Bug Fixes
+
+* **hooks:** pass no audit forwarder in strict repository mode ([#745](https://github.com/MarcelRoozekrans/AI.Sentinel/issues/745)) ([47f8c59](https://github.com/MarcelRoozekrans/AI.Sentinel/commit/47f8c59359eaf868832da93bc2f4d3d44732b4a1)), closes [#711](https://github.com/MarcelRoozekrans/AI.Sentinel/issues/711)
+
 ## [6.9.3](https://github.com/MarcelRoozekrans/AI.Sentinel/compare/v6.9.2...v6.9.3) (2026-11-28)
 
 
