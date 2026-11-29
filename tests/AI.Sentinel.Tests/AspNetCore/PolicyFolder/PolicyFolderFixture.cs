@@ -19,6 +19,7 @@ internal sealed class PolicyFolderFixture : IDisposable
     public static readonly string Nodes = """
         {
           "organisation": "acme",
+          "version": 1,
           "nodes": [
             {"id": "acme", "kind": "organisation", "settings": {"fail_mode": "closed"}},
             {"id": "team-a", "kind": "team", "settings": {"profile_lifetime_hours": 24, "detailed_logging": true}}

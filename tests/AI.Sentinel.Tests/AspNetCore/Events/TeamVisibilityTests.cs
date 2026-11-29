@@ -13,6 +13,7 @@ public sealed class TeamVisibilityTests
     internal static string Nodes(string namesOnTeamA) => """
         {
           "organisation": "acme",
+          "version": 1,
           "nodes": [
             {"id": "acme", "kind": "organisation"},
             {"id": "team-a", "kind": "team", "settings": @SETTINGS@},

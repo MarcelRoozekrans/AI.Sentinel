@@ -27,6 +27,7 @@ public sealed class NodeRoleTests : IDisposable
     private const string TwoTeams = """
         {
           "organisation": "acme",
+          "version": 1,
           "nodes": [
             {"id": "acme", "kind": "organisation"},
             {"id": "team-a", "kind": "team"},

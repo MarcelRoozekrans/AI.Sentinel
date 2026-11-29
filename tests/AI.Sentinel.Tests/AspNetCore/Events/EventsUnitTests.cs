@@ -123,7 +123,7 @@ public sealed class EventsUnitTests
     public void Snapshot_SaysDetailedLoggingOnlyForANodeOfItsOwnConfigurationThatHasIt()
     {
         var configuration = AI.Sentinel.AspNetCore.PolicyFolder.NodeConfiguration.Parse(System.Text.Encoding.UTF8.GetBytes(
-            "{\"organisation\":\"acme\",\"nodes\":[{\"id\":\"acme\",\"kind\":\"organisation\"},{\"id\":\"team-a\",\"kind\":\"team\",\"settings\":{\"detailed_logging\":true}},{\"id\":\"team-b\",\"kind\":\"team\"}]}"));
+            "{\"organisation\":\"acme\",\"version\":1,\"nodes\":[{\"id\":\"acme\",\"kind\":\"organisation\"},{\"id\":\"team-a\",\"kind\":\"team\",\"settings\":{\"detailed_logging\":true}},{\"id\":\"team-b\",\"kind\":\"team\"}]}"));
         var snapshot = new AI.Sentinel.AspNetCore.PolicyFolder.NodeRoleSnapshot(configuration, null!);
 
         Assert.True(snapshot.DetailedLogging("team-a"));

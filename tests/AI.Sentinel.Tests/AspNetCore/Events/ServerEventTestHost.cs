@@ -25,6 +25,7 @@ internal sealed class ServerEventTestHost : IDisposable
     public const string Nodes = """
         {
           "organisation": "acme",
+          "version": 1,
           "nodes": [
             {"id": "acme", "kind": "organisation"},
             {"id": "team-a", "kind": "team", "settings": {"detailed_logging": true}},

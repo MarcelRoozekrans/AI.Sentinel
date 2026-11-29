@@ -33,6 +33,7 @@ public sealed partial class HttpApprovalStoreTests : IAsyncDisposable
     private const string TwoTeams = """
         {
           "organisation": "acme",
+          "version": 1,
           "nodes": [
             {"id": "acme", "kind": "organisation"},
             {"id": "team-a", "kind": "team"},

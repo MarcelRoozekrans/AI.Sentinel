@@ -256,12 +256,12 @@ public sealed class SessionPauseTests : IDisposable
         var snapshot = await NextAsync(events, m => !m.IsHeartbeat);
         var first = JsonSerializer.Deserialize(snapshot.Data!, SessionEventJsonContext.Default.SessionSnapshot)!.ConfigurationVersion;
 
-        _folder.Write("v2", orgRules: PolicyFolderFixture.OrgRules + "\n# v2\n", nodes: Nodes);
+        _folder.Write("v2", orgRules: PolicyFolderFixture.OrgRules + "\n# v2\n", nodes: Nodes.Replace("\"version\": 1,", "\"version\": 2,", StringComparison.Ordinal));
         _folder.LinkTo("v2");
         var announced = await NextAsync(events, m => string.Equals(m.Event, SessionEventNames.Configuration, StringComparison.Ordinal));
 
-        Assert.NotNull(first);
-        Assert.True(JsonSerializer.Deserialize(announced.Data!, SessionEventJsonContext.Default.ConfigurationAnnounced)!.Version > first);
+        Assert.Equal(1, first);
+        Assert.Equal(2, JsonSerializer.Deserialize(announced.Data!, SessionEventJsonContext.Default.ConfigurationAnnounced)!.Version);
         await events.DisposeAsync();
     }
 

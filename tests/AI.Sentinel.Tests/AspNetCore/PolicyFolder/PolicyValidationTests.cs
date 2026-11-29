@@ -224,7 +224,7 @@ public sealed class PolicyValidationTests
     [InlineData("\"nodes\": [{\"id\": \"acme\", \"kind\": \"organisation\", \"settings\": {\"profile_lifetime_hours\": 0}}]")]
     [InlineData("\"nodes\": [{\"id\": \"acme\", \"kind\": \"organisation\"}], \"roles\": [{\"group\": \"g\", \"role\": \"administrator\", \"node\": \"nobody\"}]")]
     public void A_node_configuration_that_cannot_be_read_is_refused_and_does_not_throw(string body) =>
-        Assert.Throws<InvalidDataException>(() => NodeConfiguration.Parse(System.Text.Encoding.UTF8.GetBytes("{\"organisation\": \"acme\", " + body + "}")));
+        Assert.Throws<InvalidDataException>(() => NodeConfiguration.Parse(System.Text.Encoding.UTF8.GetBytes("{\"organisation\": \"acme\", \"version\": 1, " + body + "}")));
 
     [Theory]
     [InlineData("null")]
@@ -300,13 +300,13 @@ public sealed class PolicyValidationTests
 
     [Theory]
     [InlineData("{ not json")]
-    [InlineData("{\"organisation\": \"acme\", \"nodes\": [{\"id\": \"acme\", \"kind\": \"organisation\", \"settings\": {\"fail_mode\": \"open\"}}]}")]
-    [InlineData("{\"organisation\": \"acme\", \"nodes\": []}")]
-    [InlineData("{\"organisation\": \"acme\", \"nodes\": [{\"id\": \"acme\", \"kind\": \"organisation\"}], \"repositories\": {\"github.com/a/b\": \"nobody\"}}")]
-    [InlineData("{\"organisation\": \"acme\", \"nodes\": [{\"id\": \"acme\", \"kind\": \"organisation\", \"settings\": {\"fail_mode\": \"maybe\"}}]}")]
-    [InlineData("{\"organisation\": \"acme\", \"nodes\": [{\"id\": \"acme\", \"kind\": \"organisation\"}, {\"id\": \"acme\", \"kind\": \"team\"}]}")]
-    [InlineData("{\"organisation\": \"acme\", \"nodes\": [{\"id\": \"acme\", \"kind\": \"organisation\"}], \"roles\": [{\"group\": \"g\", \"role\": \"team_lead\", \"node\": \"acme\"}]}")]
-    [InlineData("{\"organisation\": \"acme\", \"surprise\": 1, \"nodes\": [{\"id\": \"acme\", \"kind\": \"organisation\"}]}")]
+    [InlineData("{\"organisation\": \"acme\", \"version\": 1, \"nodes\": [{\"id\": \"acme\", \"kind\": \"organisation\", \"settings\": {\"fail_mode\": \"open\"}}]}")]
+    [InlineData("{\"organisation\": \"acme\", \"version\": 1, \"nodes\": []}")]
+    [InlineData("{\"organisation\": \"acme\", \"version\": 1, \"nodes\": [{\"id\": \"acme\", \"kind\": \"organisation\"}], \"repositories\": {\"github.com/a/b\": \"nobody\"}}")]
+    [InlineData("{\"organisation\": \"acme\", \"version\": 1, \"nodes\": [{\"id\": \"acme\", \"kind\": \"organisation\", \"settings\": {\"fail_mode\": \"maybe\"}}]}")]
+    [InlineData("{\"organisation\": \"acme\", \"version\": 1, \"nodes\": [{\"id\": \"acme\", \"kind\": \"organisation\"}, {\"id\": \"acme\", \"kind\": \"team\"}]}")]
+    [InlineData("{\"organisation\": \"acme\", \"version\": 1, \"nodes\": [{\"id\": \"acme\", \"kind\": \"organisation\"}], \"roles\": [{\"group\": \"g\", \"role\": \"team_lead\", \"node\": \"acme\"}]}")]
+    [InlineData("{\"organisation\": \"acme\", \"version\": 1, \"surprise\": 1, \"nodes\": [{\"id\": \"acme\", \"kind\": \"organisation\"}]}")]
     public async Task A_node_configuration_that_does_not_hold_together_is_refused(string nodes)
     {
         using var f = new PolicyFolderFixture();
@@ -436,25 +436,9 @@ public sealed class PolicyValidationTests
     }
 
     [Fact]
-    public async Task A_publish_that_is_not_audited_does_not_use_up_the_first_implicit_version()
-    {
-        using var f = new PolicyFolderFixture();
-        f.Write("v1");
-        f.LinkTo("v1");
-        f.FailAudit = true;
-        Assert.Equal(PassResult.Retry, await f.Loader.ReloadAsync(Ct));
-        Assert.Null(f.Loader.Current);
-
-        f.FailAudit = false;
-        Assert.Equal(PassResult.Published, await f.Loader.ReloadAsync(Ct));
-
-        Assert.Equal(1, f.Loader.Current!.Version);
-    }
-
-    [Fact]
     public void A_profile_lifetime_of_a_hundred_years_is_accepted_and_one_hour_more_is_refused()
     {
-        string Json(int hours) => "{\"organisation\": \"acme\", \"nodes\": [{\"id\": \"acme\", \"kind\": \"organisation\", \"settings\": {\"profile_lifetime_hours\": " + hours + "}}]}";
+        string Json(int hours) => "{\"organisation\": \"acme\", \"version\": 1, \"nodes\": [{\"id\": \"acme\", \"kind\": \"organisation\", \"settings\": {\"profile_lifetime_hours\": " + hours + "}}]}";
 
         var accepted = NodeConfiguration.Parse(System.Text.Encoding.UTF8.GetBytes(Json(NodeConfiguration.MaxProfileLifetimeHours)));
 
@@ -474,25 +458,6 @@ public sealed class PolicyValidationTests
 
         Assert.Null(f.Loader.Current);
         Assert.Empty(await f.AuditAsync());
-    }
-
-    [Fact]
-    public async Task A_version_the_filler_states_is_the_configuration_version_and_otherwise_the_publishes_are_counted()
-    {
-        using var f = new PolicyFolderFixture();
-        f.Write("v1", nodes: Nodes.Replace("\"organisation\": \"acme\",", "\"organisation\": \"acme\", \"version\": 42,", StringComparison.Ordinal));
-        f.Write("v2");
-        f.Write("v3", teamRules: Rules("deny contains \"y\" if input.kind == \"fetch\""));
-        f.LinkTo("v1");
-        await f.Loader.ReloadAsync(Ct);
-        Assert.Equal(42, f.Loader.Current!.Version);
-
-        f.LinkTo("v2");
-        await f.Loader.ReloadAsync(Ct);
-        Assert.Equal(1, f.Loader.Current!.Version);
-        f.LinkTo("v3");
-        await f.Loader.ReloadAsync(Ct);
-        Assert.Equal(2, f.Loader.Current!.Version);
     }
 
     private static async IAsyncEnumerable<AuditEntry> ToAsync(IEnumerable<AuditEntry> entries)

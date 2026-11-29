@@ -534,7 +534,7 @@ app.MapAISentinelPolicyServer();          // GET /.well-known/ai-sentinel/profil
 ### The folder
 
 ```
-nodes.json            organisation, nodes, repositories, roles
+nodes.json            organisation, version, nodes, repositories, roles
 acme.rego             the bundle of the organisation node (a file named after the node id, or a folder)
 team-a/rules.rego     the bundle of the node team-a
 ```
@@ -542,6 +542,7 @@ team-a/rules.rego     the bundle of the node team-a
 ```json
 {
   "organisation": "acme",
+  "version": 1,
   "nodes": [
     {"id": "acme", "kind": "organisation", "settings": {"fail_mode": "closed", "profile_lifetime_hours": 168}},
     {"id": "team-a", "kind": "team", "settings": {"detailed_logging": true}}
@@ -552,7 +553,7 @@ team-a/rules.rego     the bundle of the node team-a
 }
 ```
 
-A team inherits the settings it leaves out from the organisation. `fail_mode` is `closed` (the default) or `ask` (ADR-237); anything else, `open` included, refuses the configuration. The profile lifetime defaults to 7 days and is at most 876000 hours, 100 years; more refuses the configuration. `version` is optional: without it the server counts its publishes in memory, so the count starts again at 1 after a server restart, and a plugin that holds a higher version keeps its old profile until the count passes it. Set `version` and raise it with every change. Bundles are written in `package sentinel` and add reasons with `deny contains`, `ask contains` and the other outcome sets. A bundle below the organisation cannot define an `allow` rule (ADR-232). A link inside the folder is not followed and refuses the folder.
+A team inherits the settings it leaves out from the organisation. `fail_mode` is `closed` (the default) or `ask` (ADR-237); anything else, `open` included, refuses the configuration. The profile lifetime defaults to 7 days and is at most 876000 hours, 100 years; more refuses the configuration. `version` is required: a whole number of at least 1, which every profile of the configuration carries. Raise it with every change. A plugin applies a profile only when its configuration version is higher than the one it holds, or equal and issued later, so a change that lowers the version does not reach a plugin that holds a higher one. A `nodes.json` without `version`, or with one below 1, refuses the configuration (`invalid_node_configuration`). A server that ran without `version` numbered its publishes in memory, so when you add it, start above the highest version any run of it published; see [Group-to-role bindings](./standalone-server#5-group-to-role-bindings). Bundles are written in `package sentinel` and add reasons with `deny contains`, `ask contains` and the other outcome sets. A bundle below the organisation cannot define an `allow` rule (ADR-232). A link inside the folder is not followed and refuses the folder.
 
 ### Reading is one complete version
 

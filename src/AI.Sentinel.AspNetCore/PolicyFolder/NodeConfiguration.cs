@@ -21,7 +21,7 @@ internal sealed class NodeConfiguration
     private readonly Dictionary<string, ConfiguredNode> _nodes;
 
     private NodeConfiguration(
-        string organisation, long? version, Dictionary<string, ConfiguredNode> nodes, Dictionary<string, string> owners, IReadOnlyList<RoleBinding> roles)
+        string organisation, long version, Dictionary<string, ConfiguredNode> nodes, Dictionary<string, string> owners, IReadOnlyList<RoleBinding> roles)
     {
         Organisation = organisation;
         Version = version;
@@ -32,8 +32,8 @@ internal sealed class NodeConfiguration
 
     public string Organisation { get; }
 
-    /// <summary>The version the filler stated, or <see langword="null"/>.</summary>
-    public long? Version { get; }
+    /// <summary>The configuration version the filler stated, at least 1. Every profile of this configuration carries it.</summary>
+    public long Version { get; }
 
     public IReadOnlyCollection<ConfiguredNode> Nodes => _nodes.Values;
 
@@ -79,6 +79,17 @@ internal sealed class NodeConfiguration
             throw new InvalidDataException("nodes.json names no organisation");
         }
 
+        // The server keeps no count of its own (#726): one in memory starts again at 1 after a restart, below what a plugin holds.
+        if (wire.Version is not { } version)
+        {
+            throw new InvalidDataException("nodes.json states no version; set version and raise it with every change");
+        }
+
+        if (version < 1)
+        {
+            throw new InvalidDataException("the version in nodes.json is below 1");
+        }
+
         // The wire types do not stop a JSON null as an element of an array.
         if ((wire.Nodes ?? []).Any(n => n is null) || (wire.Roles ?? []).Any(r => r is null))
         {
@@ -111,7 +122,7 @@ internal sealed class NodeConfiguration
             roles.Add(ParseRole(role, nodes));
         }
 
-        return new NodeConfiguration(wire.Organisation.Trim(), wire.Version, nodes, owners, roles);
+        return new NodeConfiguration(wire.Organisation.Trim(), version, nodes, owners, roles);
     }
 
     private static Dictionary<string, ConfiguredNode> ParseNodes(NodeConfigurationWire wire)
