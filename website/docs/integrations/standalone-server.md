@@ -176,6 +176,8 @@ An administrator holds the role on every node, a team lead on their team, and ev
 
 `version` is required. Raise it with every change you commit. A plugin applies a profile only when its configuration version is higher than the one it holds, or equal and issued later. A `nodes.json` without `version`, or with one below 1, is not published: the last good configuration stays in force, and the refusal is logged and written to the audit log as a `rejected_publish` entry with the reason `invalid_node_configuration`. See [Roles on nodes](./claude-code#roles-on-nodes).
 
+**Upgrading a server that ran without `version`.** Its publishes were numbered by a count in memory, so plugins can hold any version up to the number of publishes since the server last started. Start above every version a plugin may hold: each `publish` entry of the audit log names its version (`configuration 3 module …`), and when those entries are gone, pick a number far above any count the server could have reached, such as the date `20261129`. A first version below what a plugin holds does not reach it until the version passes that number. From then on raise `version` with every change as above.
+
 ## 6. The plugin on each PC
 
 The plugin needs the address of the server and of the provider. Set these where the developer's shell, or the tool that starts Claude Code, can see them:
