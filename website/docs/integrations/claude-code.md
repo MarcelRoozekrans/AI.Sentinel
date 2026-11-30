@@ -159,7 +159,11 @@ Set the env vars in your shell profile or directly in `settings.json`:
 | Variable | Default | Values |
 |---|---|---|
 | `SENTINEL_HOOK_POLICY_DIR` | unset | A folder of `.rego` files in `package sentinel`. A subfolder is one bundle, and a file at the top is a bundle of its own. All files compile into one module |
-| `SENTINEL_HOOK_POLICY_CACHE_DIR` | `ai-sentinel/policy-cache` under the user's local application data | Where the compiled policy is kept. Per user, owner-only on Unix and a protected ACL on Windows. A directory that is open to others is not used: the cache goes to a `.private` sibling. On Windows an entry owned by or open to another account is not loaded but compiled again and replaced |
+| `SENTINEL_HOOK_POLICY_CACHE_DIR` | `ai-sentinel/policy-cache` under the user's local application data | Where the compiled policy is kept. Per user, owner-only on Unix and a protected ACL on Windows. A directory that is open to others is not used: the cache goes to a `.private` sibling. An entry owned by another account, or open to one, is not loaded but compiled again and replaced. On Unix that is an entry whose group or others can write it, and entries are written owner-only |
+
+:::note Upgrading on Linux and macOS
+Versions before the Unix entry check wrote the cache and the state folder of the resident process with the umask. Under a umask of 002, the default on Debian and Ubuntu, those files are group-writable and are refused once after the upgrade. The compiled policy is rebuilt, and event forwarding starts again from the oldest audit entry. Hooks block until the resident process has written the pause state and the node map again from the server. The pinned server keys read as absent, so sign in again to have the profiles accepted.
+:::
 
 A bundle adds reasons to four sets, and the host combines them, strictest first:
 
