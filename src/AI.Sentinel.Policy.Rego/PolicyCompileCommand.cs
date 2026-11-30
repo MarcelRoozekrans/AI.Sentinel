@@ -1,4 +1,6 @@
-namespace AI.Sentinel.ClaudeCode.Policy.Rego;
+using AI.Sentinel.ClaudeCode.Policy.Rego;
+
+namespace AI.Sentinel.Policy.Rego;
 
 /// <summary>
 /// The internal command a hook starts itself with to compile a policy: <c>--compile-policy &lt;source-folder&gt;

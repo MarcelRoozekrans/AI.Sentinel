@@ -1,9 +1,10 @@
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
+using AI.Sentinel.ClaudeCode.Policy.Rego;
 using Wasmtime;
 
-namespace AI.Sentinel.ClaudeCode.Policy.Rego;
+namespace AI.Sentinel.Policy.Rego;
 
 /// <summary>
 /// The Rego files of one folder, compiled to one WebAssembly module and loaded into Wasmtime. The module is cached under the

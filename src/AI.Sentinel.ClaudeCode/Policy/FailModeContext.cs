@@ -5,7 +5,7 @@ namespace AI.Sentinel.ClaudeCode.Policy;
 /// <summary>
 /// What a hook knows about its profile when it has to say what a call that no decision can be made for gets (#673). Both hook CLIs
 /// build it with <see cref="Repository.HookProfiles.Open"/> from the profiles cached with the keys pinned at sign-in (#729), and pass it
-/// to <see cref="LocalPolicy.Load"/> and <see cref="FailModeGate"/>. Without a server configured there is none, and nothing changes.
+/// to <c>LocalPolicy.Load</c> of AI.Sentinel.Policy.Rego and <see cref="FailModeGate"/>. Without a server configured there is none, and nothing changes.
 /// </summary>
 /// <param name="ServerConfigured">A server is configured, so a profile is expected. Without one there is no profile to miss.</param>
 /// <param name="ProfileUsable">A valid, unexpired profile is cached, so the policy decides and the fail mode only covers an evaluation

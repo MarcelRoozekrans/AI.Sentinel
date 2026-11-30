@@ -1,4 +1,5 @@
 using AI.Sentinel.ClaudeCode.Resident;
+using AI.Sentinel.Policy.Rego;
 
 namespace AI.Sentinel.Tests.ClaudeCode.Resident;
 
@@ -12,7 +13,7 @@ internal sealed class HostedResident : IAsyncDisposable
     public HostedResident(string stateDir, TimeSpan? idle = null, AI.Sentinel.ClaudeCode.Policy.Rego.IPolicyEngine? engine = null, AI.Sentinel.ClaudeCode.SignIn.TokenSession? tokens = null, ServerLinkSettings? server = null, AI.Sentinel.ClaudeCode.ServerApprovals.IApprovalChannel? approvals = null)
     {
         Settings = new ResidentSettings(stateDir, idle ?? ResidentSettings.DefaultIdleTimeout, TimeSpan.FromMilliseconds(500));
-        Run = Task.Run(() => ResidentHost.RunAsync(Settings, engine ?? AI.Sentinel.ClaudeCode.Policy.Rego.RegoPolicyEngine.Default(), _stop.Token, () => _listening.TrySetResult(), tokens, server, approvals));
+        Run = Task.Run(() => ResidentHost.RunAsync(Settings, engine ?? RegoPolicyEngine.Default(), _stop.Token, () => _listening.TrySetResult(), tokens, server, approvals));
     }
 
     public ResidentSettings Settings { get; }

@@ -1,10 +1,11 @@
 using System.Runtime.InteropServices;
 using System.Text;
+using AI.Sentinel.ClaudeCode.Policy.Rego;
 using Microsoft.Extensions.Logging.Abstractions;
 using OpaDotNet.Compilation.Abstractions;
 using OpaDotNet.Compilation.Interop;
 
-namespace AI.Sentinel.ClaudeCode.Policy.Rego;
+namespace AI.Sentinel.Policy.Rego;
 
 /// <summary>
 /// The OPA compiler as a native library: no <c>opa</c> binary has to be installed. The library is a Go runtime, and a crash in

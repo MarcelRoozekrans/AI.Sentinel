@@ -1,6 +1,7 @@
+using AI.Sentinel.ClaudeCode.Policy.Rego;
 using Wasmtime;
 
-namespace AI.Sentinel.ClaudeCode.Policy.Rego;
+namespace AI.Sentinel.Policy.Rego;
 
 /// <summary>
 /// The Wasmtime engine every policy module runs in, and its settings. The native code of a module only loads into an engine

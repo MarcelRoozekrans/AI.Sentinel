@@ -4,6 +4,7 @@ using System.Text.Json;
 using AI.Sentinel.ClaudeCode;
 using AI.Sentinel.ClaudeCode.Policy.Rego;
 using AI.Sentinel.ClaudeCode.Resident;
+using AI.Sentinel.Policy.Rego;
 using AI.Sentinel.Profiles;
 using AI.Sentinel.Tests.AspNetCore.PolicyFolder;
 using AI.Sentinel.Tests.ClaudeCode.Policy;

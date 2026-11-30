@@ -4,8 +4,9 @@ using System.Numerics;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using AI.Sentinel.ClaudeCode.Policy.Rego;
 
-namespace AI.Sentinel.ClaudeCode.Policy.Rego;
+namespace AI.Sentinel.Policy.Rego;
 
 /// <summary>
 /// The builtins the host runs for a module. The OPA wasm library carries most builtins itself and imports the rest from

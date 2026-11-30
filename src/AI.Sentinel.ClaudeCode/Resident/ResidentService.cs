@@ -230,7 +230,7 @@ internal sealed class ResidentService(
         };
     }
 
-    // Called under the gate. A WasmEvaluator is not thread safe, so one evaluation runs at a time.
+    // Called under the gate. A policy module is not thread safe, so one evaluation runs at a time.
     private IPolicyModule Policy(string folder, string version, string cacheDirectory)
     {
         var index = _loaded.FindIndex(l => string.Equals(l.Folder, folder, StringComparison.Ordinal));

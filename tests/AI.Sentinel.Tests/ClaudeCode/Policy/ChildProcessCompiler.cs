@@ -1,4 +1,5 @@
 using AI.Sentinel.ClaudeCode.Policy.Rego;
+using AI.Sentinel.Policy.Rego;
 
 namespace AI.Sentinel.Tests.ClaudeCode.Policy;
 

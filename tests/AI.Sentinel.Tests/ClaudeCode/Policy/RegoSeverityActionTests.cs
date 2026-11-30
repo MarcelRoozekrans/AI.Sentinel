@@ -2,6 +2,7 @@ using AI.Sentinel.ClaudeCode;
 using AI.Sentinel.ClaudeCode.Policy;
 using AI.Sentinel.Detection;
 using AI.Sentinel.Domain;
+using AI.Sentinel.Policy.Rego;
 using AI.Sentinel.Profiles;
 using AI.Sentinel.Tests.Profiles;
 using Xunit;

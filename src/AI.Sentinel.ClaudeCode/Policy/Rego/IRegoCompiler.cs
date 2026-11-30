@@ -3,6 +3,9 @@ namespace AI.Sentinel.ClaudeCode.Policy.Rego;
 /// <summary>Turns the Rego of a <see cref="PolicySources"/> into one WebAssembly module.</summary>
 internal interface IRegoCompiler
 {
+    /// <summary>How long a compile may take. A policy compiles in well under a second; a compiler that takes this long hangs.</summary>
+    static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(30);
+
     string Name { get; }
 
     /// <summary>Why this compiler cannot run here, or <see langword="null"/> when it can.</summary>

@@ -2,6 +2,7 @@ using System.Text.Json;
 using AI.Sentinel.ClaudeCode;
 using AI.Sentinel.ClaudeCode.Policy;
 using AI.Sentinel.ClaudeCode.Policy.Rego;
+using AI.Sentinel.Policy.Rego;
 using Xunit;
 
 namespace AI.Sentinel.Tests.ClaudeCode.Policy;

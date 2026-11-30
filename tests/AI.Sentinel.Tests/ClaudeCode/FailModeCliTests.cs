@@ -1,6 +1,7 @@
 using AI.Sentinel.ClaudeCode.Cli;
 using AI.Sentinel.ClaudeCode.Policy;
 using AI.Sentinel.ClaudeCode.Policy.Rego;
+using AI.Sentinel.Policy.Rego;
 using AI.Sentinel.Profiles;
 using AI.Sentinel.Tests.Helpers;
 using Xunit;

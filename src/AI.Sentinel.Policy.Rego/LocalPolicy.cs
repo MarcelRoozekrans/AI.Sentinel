@@ -1,8 +1,11 @@
 using System.Text.Json;
+using AI.Sentinel.ClaudeCode;
+using AI.Sentinel.ClaudeCode.Policy;
 using AI.Sentinel.ClaudeCode.Policy.Rego;
+using AI.Sentinel.ClaudeCode.Policy.Repository;
 using AI.Sentinel.ClaudeCode.Resident;
 
-namespace AI.Sentinel.ClaudeCode.Policy;
+namespace AI.Sentinel.Policy.Rego;
 
 /// <summary>
 /// The Rego policy of a folder, evaluated against each PreToolUse call and combined with what the other checks decided (#654).
@@ -31,7 +34,7 @@ internal sealed class LocalPolicy : IDisposable
     private readonly FailModeContext? _failMode;
     private readonly List<PolicyFinding> _findings = [];
     private SeverityActions? _severities;
-    private Repository.RepositoryPolicy? _repository;
+    private RepositoryPolicy? _repository;
     private bool _folderless;
     private bool _bundleFailed;
 
@@ -67,7 +70,7 @@ internal sealed class LocalPolicy : IDisposable
     /// <param name="profiles">The server's profiles of this call (#729); opened here when <see langword="null"/>.</param>
     public static LocalPolicy Load(
         string folder, IReadOnlyDictionary<string, string?> env, IPolicyEngine engine, string? repositoryRoot = null,
-        ResidentSession? resident = null, FailModeContext? failMode = null, Repository.HookProfiles? profiles = null)
+        ResidentSession? resident = null, FailModeContext? failMode = null, HookProfiles? profiles = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(folder);
         ArgumentNullException.ThrowIfNull(env);
@@ -75,7 +78,7 @@ internal sealed class LocalPolicy : IDisposable
         var cache = PolicyCache.DefaultDirectory(env);
         var root = repositoryRoot ?? Directory.GetCurrentDirectory();
         resident?.ThrowIfUnusable();
-        var repository = (profiles ?? Repository.HookProfiles.Open(env, root, resident, engine)).Repository;
+        var repository = (profiles ?? HookProfiles.Open(env, root, resident, engine)).Repository;
         // Only a process that already ran is asked: a hook that started one, or failed to, does not wait for it and decides this call
         // in-process.
         if (resident is null || resident.Start != ResidentStart.AlreadyRunning)
@@ -121,12 +124,12 @@ internal sealed class LocalPolicy : IDisposable
     /// <param name="profiles">The server's profiles of this call (#729); opened here, with no resident process, when <see langword="null"/>.</param>
     /// <exception cref="InvalidDataException">The cached node map cannot be read; the caller blocks the call.</exception>
     public static LocalPolicy? LoadRepositoryOnly(
-        IReadOnlyDictionary<string, string?> env, IPolicyEngine engine, string? repositoryRoot = null, Repository.HookProfiles? profiles = null)
+        IReadOnlyDictionary<string, string?> env, IPolicyEngine engine, string? repositoryRoot = null, HookProfiles? profiles = null)
     {
         ArgumentNullException.ThrowIfNull(env);
         ArgumentNullException.ThrowIfNull(engine);
         var root = repositoryRoot ?? Directory.GetCurrentDirectory();
-        return (profiles ?? Repository.HookProfiles.Open(env, root, resident: null, engine)).Repository is { } repository
+        return (profiles ?? HookProfiles.Open(env, root, resident: null, engine)).Repository is { } repository
             ? new LocalPolicy("repository", [], root, new EvaluationOrder([]), inProcess: null, failMode: null) { _repository = repository, _folderless = true }
             : null;
     }
@@ -163,7 +166,7 @@ internal sealed class LocalPolicy : IDisposable
 
     /// <summary>The repository policy of the node that owns the repository (#656), or <see langword="null"/> when no node map is
     /// cached; the policy input then names no repository.</summary>
-    internal Repository.RepositoryPolicy? RepositoryPolicy
+    internal RepositoryPolicy? RepositoryPolicy
     {
         get => _repository;
         set => _repository = value;

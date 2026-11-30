@@ -4,6 +4,7 @@ using AI.Sentinel.ClaudeCode.Policy.Rego;
 using AI.Sentinel.ClaudeCode.Policy.Repository;
 using AI.Sentinel.ClaudeCode.Resident;
 using AI.Sentinel.ClaudeCode.SignIn;
+using AI.Sentinel.Policy.Rego;
 using AI.Sentinel.Profiles;
 using AI.Sentinel.Tests.ClaudeCode.Policy;
 using AI.Sentinel.Tests.Profiles;

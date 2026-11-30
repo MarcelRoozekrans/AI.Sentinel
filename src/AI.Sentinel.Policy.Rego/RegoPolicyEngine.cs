@@ -1,4 +1,6 @@
-namespace AI.Sentinel.ClaudeCode.Policy.Rego;
+using AI.Sentinel.ClaudeCode.Policy.Rego;
+
+namespace AI.Sentinel.Policy.Rego;
 
 /// <summary>The Rego engine: loads a folder with <see cref="RegoPolicy.Load"/>, compiling it with <paramref name="compilers"/>, tried in order.</summary>
 internal sealed class RegoPolicyEngine(IReadOnlyList<IRegoCompiler> compilers) : IPolicyEngine

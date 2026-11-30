@@ -1,4 +1,5 @@
 using System.Text.Json;
+using AI.Sentinel.Policy.Rego;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using AI.Sentinel;

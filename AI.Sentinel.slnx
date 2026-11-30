@@ -10,6 +10,7 @@
     <Project Path="src/AI.Sentinel.Copilot.Cli/AI.Sentinel.Copilot.Cli.csproj" />
     <Project Path="src/AI.Sentinel.Mcp/AI.Sentinel.Mcp.csproj" />
     <Project Path="src/AI.Sentinel.Mcp.Cli/AI.Sentinel.Mcp.Cli.csproj" />
+    <Project Path="src/AI.Sentinel.Policy.Rego/AI.Sentinel.Policy.Rego.csproj" />
     <Project Path="src/AI.Sentinel.Sqlite/AI.Sentinel.Sqlite.csproj" />
     <Project Path="src/AI.Sentinel.Approvals.EntraPim/AI.Sentinel.Approvals.EntraPim.csproj" />
     <Project Path="src/AI.Sentinel.Approvals.Sqlite/AI.Sentinel.Approvals.Sqlite.csproj" />

@@ -3,6 +3,7 @@ using System.Text.Json;
 using AI.Sentinel.Audit;
 using AI.Sentinel.ClaudeCode;
 using AI.Sentinel.ClaudeCode.Policy;
+using AI.Sentinel.Policy.Rego;
 using AI.Sentinel.Tests.Helpers;
 using Xunit;
 
