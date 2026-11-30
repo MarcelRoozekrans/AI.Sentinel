@@ -9,6 +9,13 @@ Subsequent entries are generated automatically by
 [release-please](https://github.com/googleapis/release-please) from
 [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [7.1.0](https://github.com/MarcelRoozekrans/AI.Sentinel/compare/v7.0.0...v7.1.0) (2026-11-30)
+
+
+### Features
+
+* **policy:** move the Rego engine to its own package, AI.Sentinel.Policy.Rego ([#751](https://github.com/MarcelRoozekrans/AI.Sentinel/issues/751)) ([4a323be](https://github.com/MarcelRoozekrans/AI.Sentinel/commit/4a323bec4dcfdd9abdc1a99a16ba86909eb3e276))
+
 ## [7.0.0](https://github.com/MarcelRoozekrans/AI.Sentinel/compare/v6.9.4...v7.0.0) (2026-11-29)
 
 
