@@ -4,7 +4,6 @@ using System.Numerics;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
-using AI.Sentinel.ClaudeCode.Policy.Rego;
 
 namespace AI.Sentinel.Policy.Rego;
 

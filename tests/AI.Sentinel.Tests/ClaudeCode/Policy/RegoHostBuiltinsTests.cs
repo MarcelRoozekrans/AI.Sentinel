@@ -1,4 +1,3 @@
-using AI.Sentinel.ClaudeCode.Policy.Rego;
 using AI.Sentinel.Policy.Rego;
 using Xunit;
 

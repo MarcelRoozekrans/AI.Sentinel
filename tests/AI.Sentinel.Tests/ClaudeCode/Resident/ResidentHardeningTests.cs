@@ -1,5 +1,4 @@
 using System.Text;
-using AI.Sentinel.ClaudeCode.Policy.Rego;
 using AI.Sentinel.ClaudeCode.Resident;
 using AI.Sentinel.Policy.Rego;
 using Xunit;

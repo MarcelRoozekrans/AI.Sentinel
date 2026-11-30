@@ -1,4 +1,3 @@
-using AI.Sentinel.ClaudeCode.Policy.Rego;
 using Wasmtime;
 
 namespace AI.Sentinel.Policy.Rego;
