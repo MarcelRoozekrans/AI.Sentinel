@@ -1,5 +1,4 @@
 using AI.Sentinel.Detection;
-using AI.Sentinel.Profiles;
 
 namespace AI.Sentinel.ClaudeCode;
 
@@ -43,12 +42,21 @@ internal sealed class SeverityActions
         return map.Count == 0 ? None : new SeverityActions(map);
     }
 
-    /// <summary>The severity defaults of a signed profile, read as a policy's severity outcomes are.</summary>
-    /// <exception cref="FormatException">A severity or an action name is not known.</exception>
-    public static SeverityActions FromProfile(PolicyProfile profile)
+    /// <summary>Reads the <c>severity_defaults</c> of a signed profile. Unlike <see cref="Parse"/> an empty severity name is refused: only
+    /// the host rules declare that placeholder, and a profile that carries one has an entry no hook can apply.</summary>
+    /// <exception cref="FormatException">A severity name is empty or not known, or an action is missing or not known.</exception>
+    public static SeverityActions ParseDefaults(IEnumerable<KeyValuePair<string, string>> entries)
     {
-        ArgumentNullException.ThrowIfNull(profile);
-        return Parse(profile.SeverityDefaults);
+        ArgumentNullException.ThrowIfNull(entries);
+        var list = entries.ToList();
+        if (list.Exists(e => e.Value is null))
+        {
+            throw new FormatException("a severity action is missing; use deny, ask, guidance, allow or defer");
+        }
+
+        return list.Exists(e => e.Key.Length == 0)
+            ? throw new FormatException("a severity name is empty; use critical, high, medium or low")
+            : Parse(list);
     }
 
     /// <summary>The map as severity names and outcome names, the form <see cref="Parse"/> reads back.</summary>

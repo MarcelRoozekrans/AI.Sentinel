@@ -29,6 +29,11 @@ internal sealed class CachedNodePolicies(
 
     public RegoDecision? ForRepository(string repository, string inputJson) => Decide(repository, inputJson);
 
+    /// <summary>The <c>severity_defaults</c> of the cached profile of <paramref name="repository"/>, when it passes its check; a profile
+    /// that fails it sets nothing, as its module decides nothing.</summary>
+    public IReadOnlyDictionary<string, string>? SeverityDefaults(string repository) =>
+        Verification(repository) is { IsAccepted: true, Profile: { } profile } ? profile.SeverityDefaults : null;
+
     /// <summary>The check of the cached profile of <paramref name="repository"/>; <see langword="null"/> when none is cached.</summary>
     public ProfileVerification? Verification(string repository)
     {

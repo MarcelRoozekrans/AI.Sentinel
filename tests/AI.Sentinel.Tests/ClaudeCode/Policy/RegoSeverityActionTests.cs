@@ -157,7 +157,7 @@ public class RegoSeverityActionTests : IDisposable
     [Fact]
     public void Profile_severity_defaults_are_read_like_the_severity_actions_of_a_policy()
     {
-        var fromProfile = SeverityActions.FromProfile(SignedProfileTests.Sample());
+        var fromProfile = SeverityActions.Parse(SignedProfileTests.Sample().SeverityDefaults);
 
         Assert.True(fromProfile.TryGet(Severity.Critical, out var critical));
         Assert.True(fromProfile.TryGet(Severity.High, out var high));
@@ -195,7 +195,7 @@ public class RegoSeverityActionTests : IDisposable
             SeverityDefaults = new Dictionary<string, string>(StringComparer.Ordinal) { ["high"] = "explode" },
         };
 
-        Assert.Throws<FormatException>(() => SeverityActions.FromProfile(profile));
+        Assert.Throws<FormatException>(() => SeverityActions.Parse(profile.SeverityDefaults));
     }
 
     private static DecisionOutcome OutcomeOf(HookOutput output) =>

@@ -34,6 +34,8 @@ internal sealed class LocalPolicy : IDisposable
     private readonly FailModeContext? _failMode;
     private readonly List<PolicyFinding> _findings = [];
     private SeverityActions? _severities;
+    private SeverityActions? _combined;
+    private OutcomeDecision? _profileSeverityFailure;
     private RepositoryPolicy? _repository;
     private bool _folderless;
     private bool _bundleFailed;
@@ -98,8 +100,9 @@ internal sealed class LocalPolicy : IDisposable
         try
         {
             // Evaluated now so that a policy that cannot run fails the load, which blocks the call with the policy as its reason.
-            // With a fail mode the failure is kept instead, and Decide denies by name, as for any bundle that errors at runtime.
-            local._severities = local.ReadSeverities();
+            // With a fail mode the failure is kept instead, and Decide denies by name, as for any bundle that errors at runtime. The
+            // server's severities are read first, and when they cannot be read the folder is not evaluated (#731).
+            _ = local.Severities();
         }
         catch
         {
@@ -143,10 +146,29 @@ internal sealed class LocalPolicy : IDisposable
     /// the <c>FindingSink</c> of the hook config before the scan runs.</summary>
     public Action<string, string> FindingSink => (detector, severity) => _findings.Add(new PolicyFinding(detector, severity));
 
-    /// <summary>The outcomes the policy sets per finding severity with <c>severity_actions</c>, read before the scan so the
-    /// severity decision knows them. The rule is evaluated with an empty input, so it cannot depend on the tool call.</summary>
+    /// <summary>The outcomes set per finding severity, read before the scan so the severity decision knows them: the folder's
+    /// <c>severity_actions</c> and the server's (#731), see <see cref="RepositoryPolicy.Severities"/>, combined strictest-wins, so the
+    /// folder can tighten what the server sets and never loosen it. The rules are evaluated with an empty input, so they cannot depend
+    /// on the tool call. Server severities that cannot be read set none here, and <see cref="Decide"/> denies by the profile's name.</summary>
     /// <exception cref="FormatException">The policy names a severity or an outcome that does not exist; the caller blocks.</exception>
-    public SeverityActions Severities() => _folderless ? SeverityActions.None : _severities ??= ReadSeverities();
+    public SeverityActions Severities()
+    {
+        if (_combined is { } combined)
+        {
+            return combined;
+        }
+
+        // The server's come first: when they cannot be read the call is denied by the profile's name and the folder is not evaluated.
+        var (server, failure) = _repository?.Severities() ?? (SeverityActions.None, null);
+        _profileSeverityFailure = failure;
+        if (failure is not null)
+        {
+            return _combined = SeverityActions.None;
+        }
+
+        var folder = _folderless ? SeverityActions.None : _severities ??= ReadSeverities();
+        return _combined = SeverityActions.Strictest(server, folder);
+    }
 
     // With a fail mode a bundle that errors here is remembered and Decide denies by name; the severities are then none, which the
     // denial makes moot. Without one the error is thrown, as before. A place that stays silent is no error: the severities are
@@ -169,7 +191,12 @@ internal sealed class LocalPolicy : IDisposable
     internal RepositoryPolicy? RepositoryPolicy
     {
         get => _repository;
-        set => _repository = value;
+        set
+        {
+            _repository = value;
+            _combined = null;
+            _profileSeverityFailure = null;
+        }
     }
 
     /// <summary>The version of the loaded policy, which an audit entry carries.</summary>
@@ -196,7 +223,7 @@ internal sealed class LocalPolicy : IDisposable
         // The organisation's rules and the node's bundle (#656) are combined with the local folder strictest-wins, so the folder
         // can tighten what the profile sets and never loosen it. They come first: a profile module that failed while it ran denies by
         // its name and ends the order, so the folder is not evaluated (#729); a folder that failed at load denies by its own name.
-        var (repository, profileFailed) = _repository?.Evaluate(json) ?? ([], false);
+        var (repository, profileFailed) = RepositoryDecisions(json);
         if (profileFailed || _bundleFailed)
         {
             return OutcomeDecision.Strictest([before, .. profileFailed ? repository : [BundleError()]]).ToHookOutput(canAsk: true);
@@ -246,6 +273,11 @@ internal sealed class LocalPolicy : IDisposable
         var combined = OutcomeDecision.Strictest(decisions) with { PolicyVersion = Version };
         return combined.ToHookOutput(canAsk: true);
     }
+
+    // The decisions of the repository policy. Server severities that could not be read (#731) deny by the profile's name instead and
+    // end the order, as a bundle error does.
+    private (IReadOnlyList<OutcomeDecision> Decisions, bool Failed) RepositoryDecisions(string json) =>
+        _profileSeverityFailure is { } failure ? ([failure], true) : _repository?.Evaluate(json) ?? ([], false);
 
     // A shell command line the parser cannot read, or a patch whose targets it cannot find, asks at least.
     private void AddParserAsks(List<OutcomeDecision> decisions, PolicyInput input)
