@@ -9,6 +9,13 @@ Subsequent entries are generated automatically by
 [release-please](https://github.com/googleapis/release-please) from
 [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [7.1.1](https://github.com/MarcelRoozekrans/AI.Sentinel/compare/v7.1.0...v7.1.1) (2026-11-30)
+
+
+### Bug Fixes
+
+* **policy:** check the owner and ACL of each Windows policy cache entry before loading it ([#754](https://github.com/MarcelRoozekrans/AI.Sentinel/issues/754)) ([b18dc43](https://github.com/MarcelRoozekrans/AI.Sentinel/commit/b18dc43eb34d5fee7f917aa11fa1e17db7cc99b0)), closes [#712](https://github.com/MarcelRoozekrans/AI.Sentinel/issues/712)
+
 ## [7.1.0](https://github.com/MarcelRoozekrans/AI.Sentinel/compare/v7.0.0...v7.1.0) (2026-11-30)
 
 
