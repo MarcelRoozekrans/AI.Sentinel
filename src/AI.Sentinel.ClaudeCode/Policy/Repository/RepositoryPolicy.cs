@@ -56,7 +56,7 @@ internal sealed class RepositoryPolicy(RepositoryScope scope, INodePolicies poli
         try
         {
             actions = policies.SeverityDefaults(Scope.Unowned ? CachedNodePolicies.OrganisationRepository : Scope.Repository) is { } defaults
-                ? SeverityActions.Parse(defaults)
+                ? SeverityActions.ParseDefaults(defaults)
                 : SeverityActions.None;
         }
         catch (FormatException ex)

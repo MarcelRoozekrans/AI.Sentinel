@@ -60,6 +60,17 @@ public class ProfileSeverityTests
     }
 
     [Fact]
+    public void Empty_defaults_set_nothing_and_are_no_failure()
+    {
+        var policy = new RepositoryPolicy(Owned, Defaults(null, Map()));
+
+        var (actions, failure) = policy.Severities();
+
+        Assert.Null(failure);
+        Assert.True(actions.IsEmpty);
+    }
+
+    [Fact]
     public void A_profile_that_cannot_be_used_sets_no_defaults()
     {
         var policy = new RepositoryPolicy(Owned, Defaults(Map(("low", "block")), node: null));
@@ -111,6 +122,7 @@ public class ProfileSeverityTests
     [Theory]
     [InlineData("high", "explode", "explode")]
     [InlineData("severe", "block", "severe")]
+    [InlineData("", "block", "empty")]
     public void Defaults_that_name_an_unknown_severity_or_action_deny_by_the_name_of_the_profile(string severity, string action, string named)
     {
         var policy = new RepositoryPolicy(Owned, Defaults(null, Map((severity, action))));
@@ -183,13 +195,12 @@ public class ProfileSeverityTests
         local.RepositoryPolicy = new RepositoryPolicy(Owned, Defaults(null, Map(("high", "explode"))));
 
         var severities = local.Severities();
-        var calls = folder.Calls;
         var output = local.Decide(Allowed, PolicyClis.ClaudeCode, "Bash", Json("""{"command":"ls"}"""), "s");
 
         Assert.True(severities.IsEmpty);
         Assert.Equal(HookDecision.Block, output.Decision);
         Assert.Equal(["node:node-a"], output.Outcome!.Sources);
         Assert.Contains("severity_defaults", output.Reason, StringComparison.Ordinal);
-        Assert.Equal(calls, folder.Calls);
+        Assert.Equal(0, folder.Calls);
     }
 }

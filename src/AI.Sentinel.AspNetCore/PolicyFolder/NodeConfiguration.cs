@@ -183,7 +183,7 @@ internal sealed class NodeConfiguration
             try
             {
                 // The hooks read the defaults this way (#731); a name they cannot read would deny every call on every PC of the node.
-                _ = SeverityActions.Parse(defaults);
+                _ = SeverityActions.ParseDefaults(defaults);
             }
             catch (FormatException ex)
             {

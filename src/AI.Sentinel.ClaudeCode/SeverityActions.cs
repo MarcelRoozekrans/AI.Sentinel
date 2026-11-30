@@ -42,6 +42,18 @@ internal sealed class SeverityActions
         return map.Count == 0 ? None : new SeverityActions(map);
     }
 
+    /// <summary>Reads the <c>severity_defaults</c> of a signed profile. Unlike <see cref="Parse"/> an empty severity name is refused: only
+    /// the host rules declare that placeholder, and a profile that carries one has an entry no hook can apply.</summary>
+    /// <exception cref="FormatException">A severity name is empty or not known, or an action name is not known.</exception>
+    public static SeverityActions ParseDefaults(IEnumerable<KeyValuePair<string, string>> entries)
+    {
+        ArgumentNullException.ThrowIfNull(entries);
+        var list = entries.ToList();
+        return list.Exists(e => e.Key.Length == 0)
+            ? throw new FormatException("a severity name is empty; use critical, high, medium or low")
+            : Parse(list);
+    }
+
     /// <summary>The map as severity names and outcome names, the form <see cref="Parse"/> reads back.</summary>
     public IEnumerable<KeyValuePair<string, string>> Entries() =>
         _bySeverity.Select(e => new KeyValuePair<string, string>(e.Key.ToString().ToLowerInvariant(), DecisionOutcomes.Name(e.Value)));

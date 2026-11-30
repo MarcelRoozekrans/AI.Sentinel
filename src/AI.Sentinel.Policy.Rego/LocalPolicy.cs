@@ -100,8 +100,9 @@ internal sealed class LocalPolicy : IDisposable
         try
         {
             // Evaluated now so that a policy that cannot run fails the load, which blocks the call with the policy as its reason.
-            // With a fail mode the failure is kept instead, and Decide denies by name, as for any bundle that errors at runtime.
-            local._severities = local.ReadSeverities();
+            // With a fail mode the failure is kept instead, and Decide denies by name, as for any bundle that errors at runtime. The
+            // server's severities are read first, and when they cannot be read the folder is not evaluated (#731).
+            _ = local.Severities();
         }
         catch
         {
@@ -157,10 +158,16 @@ internal sealed class LocalPolicy : IDisposable
             return combined;
         }
 
-        var folder = _folderless ? SeverityActions.None : _severities ??= ReadSeverities();
+        // The server's come first: when they cannot be read the call is denied by the profile's name and the folder is not evaluated.
         var (server, failure) = _repository?.Severities() ?? (SeverityActions.None, null);
         _profileSeverityFailure = failure;
-        return _combined = failure is null ? SeverityActions.Strictest(server, folder) : SeverityActions.None;
+        if (failure is not null)
+        {
+            return _combined = SeverityActions.None;
+        }
+
+        var folder = _folderless ? SeverityActions.None : _severities ??= ReadSeverities();
+        return _combined = SeverityActions.Strictest(server, folder);
     }
 
     // With a fail mode a bundle that errors here is remembered and Decide denies by name; the severities are then none, which the
