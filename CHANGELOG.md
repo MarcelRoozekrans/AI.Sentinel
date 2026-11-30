@@ -9,6 +9,13 @@ Subsequent entries are generated automatically by
 [release-please](https://github.com/googleapis/release-please) from
 [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [7.1.3](https://github.com/MarcelRoozekrans/AI.Sentinel/compare/v7.1.2...v7.1.3) (2026-11-30)
+
+
+### Bug Fixes
+
+* **hooks:** check the owner and mode of each Unix policy cache entry ([#758](https://github.com/MarcelRoozekrans/AI.Sentinel/issues/758)) ([128684d](https://github.com/MarcelRoozekrans/AI.Sentinel/commit/128684d745f35982c48d2cbc5ac92bd53a039f12)), closes [#753](https://github.com/MarcelRoozekrans/AI.Sentinel/issues/753)
+
 ## [7.1.2](https://github.com/MarcelRoozekrans/AI.Sentinel/compare/v7.1.1...v7.1.2) (2026-11-30)
 
 
