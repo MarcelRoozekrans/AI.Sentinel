@@ -20,7 +20,10 @@ namespace AI.Sentinel.ClaudeCode.Policy.Rego;
 /// removing them in place would leave a window in which another hook could load one.
 /// <para>A private directory is not enough on Windows: one that was open while another account wrote an entry, and was made private
 /// later, passes its check, and the entry keeps that account as its owner or keeps an explicit grant for it (#712). Each entry is
-/// therefore checked too, on the handle its bytes are read from, see <see cref="IsTrustedEntry"/>.</para>
+/// therefore checked too, on the handle its bytes are read from, see <see cref="IsTrustedEntry(string?, string?, IEnumerable{AccessRule})"/>.</para>
+/// <para>The same holds on Unix (#753): a directory made private later still holds the entries another account wrote while it was open.
+/// An entry is trusted only when the user owns it and its group and others cannot write it, see
+/// <see cref="IsTrustedEntry(UnixFileMode, Action)"/>. Entries are written readable and writable by the user alone, whatever the umask.</para>
 /// </remarks>
 internal static class PolicyCache
 {
@@ -181,6 +184,37 @@ internal static class PolicyCache
         return userSid is not null && ownerSid is not null && IsTrusted(ownerSid, userSid) && AllowsOnlyTrusted(rules, userSid);
     }
 
+    /// <summary>Whether a Unix cache entry with <paramref name="mode"/> can be trusted: its group and others cannot write it, and
+    /// <paramref name="probe"/> shows that the user owns it. .NET reads no owner uid, so the probe sets the entry's own mode again on the
+    /// read handle, which the system refuses unless the user owns the file or is root; root is trusted anyway. A refused probe means
+    /// another account owns the entry. Any other failure of the probe is thrown, so the reader fails instead of guessing.</summary>
+    internal static bool IsTrustedEntry(UnixFileMode mode, Action probe)
+    {
+        ArgumentNullException.ThrowIfNull(probe);
+        if ((mode & (UnixFileMode.GroupWrite | UnixFileMode.OtherWrite)) != UnixFileMode.None)
+        {
+            return false;
+        }
+
+        try
+        {
+            probe();
+            return true;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    [UnsupportedOSPlatform("windows")]
+    private static bool IsTrustedEntryUnix(FileStream entry)
+    {
+        var handle = entry.SafeFileHandle;
+        var mode = File.GetUnixFileMode(handle);
+        return IsTrustedEntry(mode, () => File.SetUnixFileMode(handle, mode));
+    }
+
     private static bool AllowsOnlyTrusted(IEnumerable<AccessRule> rules, string userSid) =>
         rules.All(rule => !rule.Allows || rule.Sid is null || IsTrusted(rule.Sid, userSid));
 
@@ -189,7 +223,8 @@ internal static class PolicyCache
         || string.Equals(sid, LocalSystemSid, StringComparison.OrdinalIgnoreCase)
         || string.Equals(sid, AdministratorsSid, StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>Writes <paramref name="payload"/> with its digest in front, whole, under a temporary name first.</summary>
+    /// <summary>Writes <paramref name="payload"/> with its digest in front, whole, under a temporary name first. On Unix the file is
+    /// readable and writable by the user alone, so a umask that lets the group write does not make the entry untrusted.</summary>
     public static void Write(string path, byte[] payload)
     {
         ArgumentNullException.ThrowIfNull(payload);
@@ -199,7 +234,17 @@ internal static class PolicyCache
         var temp = $"{path}.{Environment.ProcessId}.{Guid.NewGuid():N}.tmp";
         try
         {
-            File.WriteAllBytes(temp, bytes);
+            var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write };
+            if (!OperatingSystem.IsWindows())
+            {
+                options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+            }
+
+            using (var stream = new FileStream(temp, options))
+            {
+                stream.Write(bytes);
+            }
+
             File.Move(temp, path, overwrite: true);
         }
         finally
@@ -208,15 +253,17 @@ internal static class PolicyCache
         }
     }
 
-    /// <summary>The payload of the file, or <see langword="null"/> when the file is missing, is not trusted or does not match its digest.
+    /// <summary>The payload of the file, or <see langword="null"/> when the file is missing, cannot be opened, is not trusted or does not
+    /// match its digest.
     /// An entry that is not trusted reads as absent, so the caller builds it again and <see cref="Write"/> replaces it with one made in
     /// the private directory.</summary>
     public static byte[]? TryRead(string path) => Read(path, untrustedIsAbsent: true) is { } bytes ? Verify(bytes) : null;
 
     /// <summary>The bytes of the file, or <see langword="null"/> when the file is missing. Any other failure to read it throws, so a
     /// caller can tell a file that is not there from one it cannot read.</summary>
-    /// <exception cref="UnauthorizedAccessException">On Windows, the file is owned by or open to another account, see
-    /// <see cref="IsTrustedEntry"/>.</exception>
+    /// <exception cref="UnauthorizedAccessException">The file is owned by or open to another account, see
+    /// <see cref="IsTrustedEntry(string?, string?, IEnumerable{AccessRule})"/> on Windows and
+    /// <see cref="IsTrustedEntry(UnixFileMode, Action)"/> on Unix.</exception>
     public static byte[]? ReadFile(string path) => Read(path, untrustedIsAbsent: false);
 
     private static byte[]? Read(string path, bool untrustedIsAbsent)
@@ -232,10 +279,15 @@ internal static class PolicyCache
         {
             return null;
         }
+        catch (UnauthorizedAccessException) when (untrustedIsAbsent)
+        {
+            // An entry the user may not even open, such as one another account wrote owner-only (#753), is not trusted either.
+            return null;
+        }
 
         using (stream)
         {
-            if (OperatingSystem.IsWindows() && !IsTrustedEntryWindows(stream))
+            if (!(OperatingSystem.IsWindows() ? IsTrustedEntryWindows(stream) : IsTrustedEntryUnix(stream)))
             {
                 return untrustedIsAbsent ? null : throw new UnauthorizedAccessException($"the file '{path}' is owned by or open to another account");
             }

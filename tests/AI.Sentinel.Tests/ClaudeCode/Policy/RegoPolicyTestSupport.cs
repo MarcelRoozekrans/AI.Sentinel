@@ -185,6 +185,37 @@ internal static class RegoPolicyTestSupport
         }
     }
 
+    /// <summary>The variable the Linux CI step sets to the uid of an account other than the one that runs the tests (#753).</summary>
+    public const string OtherAccountVariable = "SENTINEL_TEST_OTHER_UID";
+
+    /// <summary>Makes the account <see cref="OtherAccountVariable"/> names the owner of <paramref name="path"/>, with root rights through
+    /// <c>sudo -n chown</c>, as another account that wrote the file would be. <see langword="false"/> when the variable is not set or on
+    /// Windows, so the test does nothing there. The tests must not run as root: root passes the ownership check of every file.</summary>
+    public static bool TryGiveToAnotherAccount(string path)
+    {
+        var uid = Environment.GetEnvironmentVariable(OtherAccountVariable);
+        if (OperatingSystem.IsWindows() || string.IsNullOrEmpty(uid))
+        {
+            return false;
+        }
+
+        if (Environment.IsPrivilegedProcess)
+        {
+            throw new InvalidOperationException($"{OtherAccountVariable} is set, but the tests run as root, which owns every file in effect");
+        }
+
+        var psi = new ProcessStartInfo("sudo") { UseShellExecute = false, RedirectStandardError = true };
+        foreach (var arg in new[] { "-n", "chown", uid, path })
+        {
+            psi.ArgumentList.Add(arg);
+        }
+
+        using var process = Process.Start(psi)!;
+        var error = process.StandardError.ReadToEnd();
+        process.WaitForExit();
+        return process.ExitCode == 0 ? true : throw new InvalidOperationException($"sudo chown {uid} '{path}' failed: {error}");
+    }
+
     public static void Delete(string dir)
     {
         try

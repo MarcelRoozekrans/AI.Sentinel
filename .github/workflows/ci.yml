@@ -42,6 +42,14 @@ jobs:
         # One Cobertura file per test app and target framework; Codecov merges them.
         run: dotnet test AI.Sentinel.slnx --no-build -c Release --verbosity normal --coverage --coverage-output-format cobertura --coverage-settings coverage.config.xml --results-directory TestResults
 
+      # A policy cache entry another account owns must not be loaded (#753). Planting one needs root, and the check itself must not
+      # run as root, which passes it for every file: the tests run as the runner user and chown the entry through passwordless sudo
+      # to 65534, the nobody account. The filter selects the tests that do nothing without SENTINEL_TEST_OTHER_UID.
+      - name: Test policy cache entries owned by another account
+        env:
+          SENTINEL_TEST_OTHER_UID: "65534"
+        run: dotnet test --project tests/AI.Sentinel.Tests/AI.Sentinel.Tests.csproj --no-build -c Release -f net10.0 --filter-query "/*/*/*/*another_unix_account*" --coverage --coverage-output-format cobertura --coverage-settings coverage.config.xml --results-directory TestResults/other-account
+
       # Merges the Cobertura reports and fails below 80 percent line coverage, or when codecov.yml would let a drop in
       # coverage pass quietly. Microsoft.Testing.Extensions.CodeCoverage writes the reports, one per test app and
       # target framework.

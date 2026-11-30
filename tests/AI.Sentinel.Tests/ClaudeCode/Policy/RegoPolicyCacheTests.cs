@@ -261,6 +261,41 @@ public class RegoPolicyCacheTests : IDisposable
         }
     }
 
+    // #753: the cache directory is private now, but another account wrote these entries while it was open. Runs in the Linux CI step
+    // that sets RegoPolicyTestSupport.OtherAccountVariable; elsewhere it does nothing. The entries are readable, so the ownership probe
+    // rejects them, not the open.
+    [Fact]
+    public void Entries_owned_by_another_unix_account_are_not_loaded_and_the_policy_is_compiled_and_cached_again()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using (Load(new ChildProcessCompiler()))
+        {
+        }
+
+        var entries = Directory.GetFiles(PolicyCache.Prepare(_cache));
+        foreach (var entry in entries)
+        {
+            File.SetUnixFileMode(entry, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
+        }
+
+        if (!entries.All(RegoPolicyTestSupport.TryGiveToAnotherAccount))
+        {
+            return;
+        }
+
+        using (var policy = Load(new ChildProcessCompiler()))
+        {
+            Assert.Equal("no rm", Decide(policy).Reason);
+        }
+
+        Assert.Equal(2, _compiles);
+        Assert.All(entries, entry => Assert.NotNull(PolicyCache.ReadFile(entry)));
+    }
+
     [Fact]
     public void A_directory_that_was_open_stays_unused_after_it_is_made_private()
     {
