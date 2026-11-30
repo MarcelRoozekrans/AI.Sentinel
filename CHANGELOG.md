@@ -9,6 +9,13 @@ Subsequent entries are generated automatically by
 [release-please](https://github.com/googleapis/release-please) from
 [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [7.1.2](https://github.com/MarcelRoozekrans/AI.Sentinel/compare/v7.1.1...v7.1.2) (2026-11-30)
+
+
+### Bug Fixes
+
+* **hooks:** apply the severity defaults and severity actions of the signed profiles ([#756](https://github.com/MarcelRoozekrans/AI.Sentinel/issues/756)) ([a5809d3](https://github.com/MarcelRoozekrans/AI.Sentinel/commit/a5809d35b2748b944f83f454db3a53272a9d6d72)), closes [#731](https://github.com/MarcelRoozekrans/AI.Sentinel/issues/731)
+
 ## [7.1.1](https://github.com/MarcelRoozekrans/AI.Sentinel/compare/v7.1.0...v7.1.1) (2026-11-30)
 
 
