@@ -28,22 +28,22 @@ public static class Program
             return PolicyCompileCommand.Run(args, Console.Error);
         }
 
-        return await RunAsync(args, Console.In, Console.Out, Console.Error, embeddingGenerator: null, reviewer: null, RegoPolicy.HookCompilers()).ConfigureAwait(false);
+        return await RunAsync(args, Console.In, Console.Out, Console.Error, embeddingGenerator: null, reviewer: null, RegoPolicyEngine.ForHook()).ConfigureAwait(false);
     }
 
     public static Task<int> RunAsync(
         string[] args, TextReader stdin, TextWriter stdout, TextWriter stderr,
         IEmbeddingGenerator<string, Embedding<float>>? embeddingGenerator = null,
         IDetectionReviewer? reviewer = null)
-        => RunAsync(args, stdin, stdout, stderr, embeddingGenerator, reviewer, policyCompilers: null);
+        => RunAsync(args, stdin, stdout, stderr, embeddingGenerator, reviewer, RegoPolicyEngine.Default());
 
-    /// <param name="policyCompilers">The compilers for a policy that is not cached; <see cref="RegoPolicy.DefaultCompilers"/>
-    /// when <see langword="null"/>. <see cref="Main"/> passes <see cref="RegoPolicy.HookCompilers"/>.</param>
+    /// <param name="policyEngine">The engine that loads a policy module. <see cref="Main"/> passes <see cref="RegoPolicyEngine.ForHook"/>,
+    /// the public overload <see cref="RegoPolicyEngine.Default"/>.</param>
     internal static async Task<int> RunAsync(
         string[] args, TextReader stdin, TextWriter stdout, TextWriter stderr,
         IEmbeddingGenerator<string, Embedding<float>>? embeddingGenerator,
         IDetectionReviewer? reviewer,
-        IReadOnlyList<IRegoCompiler>? policyCompilers)
+        IPolicyEngine policyEngine)
     {
         if (args.Length < 1 || !TryParseEvent(args[0], out var evt))
         {
@@ -53,7 +53,7 @@ public static class Program
 
         try
         {
-            return await RunCoreAsync(args, evt, stdin, stdout, stderr, embeddingGenerator, reviewer, policyCompilers).ConfigureAwait(false);
+            return await RunCoreAsync(args, evt, stdin, stdout, stderr, embeddingGenerator, reviewer, policyEngine).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
@@ -75,7 +75,7 @@ public static class Program
         string[] args, HookEvent evt, TextReader stdin, TextWriter stdout, TextWriter stderr,
         IEmbeddingGenerator<string, Embedding<float>>? embeddingGenerator,
         IDetectionReviewer? reviewer,
-        IReadOnlyList<IRegoCompiler>? policyCompilers)
+        IPolicyEngine policyEngine)
     {
         var hookEnv = BuildHookEnvVars();
         // Codex cannot replace a tool result or a prompt, so redaction is off whatever SENTINEL_HOOK_REDACT says: a finding
@@ -116,7 +116,7 @@ public static class Program
         }
 
         // A local Rego policy (SENTINEL_HOOK_POLICY_DIR) judges a PreToolUse; one that cannot be loaded blocks the call.
-        var (policy, blocked) = await OpenPolicyAsync(args, evt, input, hookEnv, policyCompilers, config, audit, auditProblems, stderr).ConfigureAwait(false);
+        var (policy, blocked) = await OpenPolicyAsync(args, evt, input, hookEnv, policyEngine, config, audit, auditProblems, stderr).ConfigureAwait(false);
         if (blocked is { } blockedExit) return blockedExit;
         using var policyScope = policy;
         HookOutput output;
@@ -379,10 +379,10 @@ public static class Program
     /// <summary>Loads the policy, see <see cref="TryLoadPolicy"/>. One that cannot be loaded blocks the call as an internal
     /// error, and its exit code is returned; running without it would skip every rule it holds.</summary>
     private static async Task<(LocalPolicy? Policy, int? Exit)> OpenPolicyAsync(
-        string[] args, HookEvent evt, HookInput input, IReadOnlyDictionary<string, string?> hookEnv, IReadOnlyList<IRegoCompiler>? compilers, HookConfig config,
+        string[] args, HookEvent evt, HookInput input, IReadOnlyDictionary<string, string?> hookEnv, IPolicyEngine engine, HookConfig config,
         LocalAuditSession audit, List<string> auditProblems, TextWriter stderr)
     {
-        var (policy, folder, error) = TryLoadPolicy(evt, hookEnv, compilers);
+        var (policy, folder, error) = TryLoadPolicy(evt, hookEnv, engine);
         if (error is null)
         {
             return (policy, null);
@@ -398,7 +398,7 @@ public static class Program
     /// otherwise. A failure of any kind, an unreadable folder, a policy that does not compile or use a refused builtin, or a
     /// platform without the Wasmtime library, is returned rather than thrown, so the caller blocks.</summary>
     private static (LocalPolicy? Policy, string? Folder, Exception? Error) TryLoadPolicy(
-        HookEvent evt, IReadOnlyDictionary<string, string?> env, IReadOnlyList<IRegoCompiler>? compilers)
+        HookEvent evt, IReadOnlyDictionary<string, string?> env, IPolicyEngine engine)
     {
         if (evt != HookEvent.PreToolUse || LocalPolicy.FolderFrom(env) is not { } folder)
         {
@@ -407,7 +407,7 @@ public static class Program
 
         try
         {
-            return (LocalPolicy.Load(folder, env, compilers: compilers), folder, null);
+            return (LocalPolicy.Load(folder, env, engine), folder, null);
         }
 #pragma warning disable CA1031 // Every load failure is reported; on PreToolUse it blocks the call.
         catch (Exception ex)

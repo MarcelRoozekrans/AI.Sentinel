@@ -14,9 +14,6 @@ internal sealed class LocalPolicy : IDisposable
     /// <summary>The environment variable that names the policy folder.</summary>
     public const string FolderVariable = "SENTINEL_HOOK_POLICY_DIR";
 
-    /// <summary>The source an outcome of the other checks, the detectors, the approval rules and the placeholder guard, is named by.</summary>
-    public const string ChecksSource = "sentinel-checks";
-
     /// <summary>The source the parser's answer for a command line it cannot read is named by.</summary>
     public const string ParserSource = "shell-parser";
 
@@ -59,10 +56,9 @@ internal sealed class LocalPolicy : IDisposable
     /// <summary>Loads the policy of <paramref name="folder"/>. Whatever fails here, the caller blocks the call.</summary>
     /// <param name="folder">The policy folder.</param>
     /// <param name="env">The settings; <c>SENTINEL_HOOK_POLICY_CACHE_DIR</c> moves the cache.</param>
+    /// <param name="engine">The engine that loads the module; a hook passes <see cref="RegoPolicyEngine.ForHook"/>.</param>
     /// <param name="repositoryRoot">The root a path must lie under to count as inside the repository; the working directory
     /// of the hook when <see langword="null"/>.</param>
-    /// <param name="compilers">The compilers to try; a hook passes <see cref="RegoPolicy.HookCompilers"/>, and
-    /// <see cref="RegoPolicy.DefaultCompilers"/> is used when <see langword="null"/>.</param>
     /// <param name="failMode">What the hook knows about its profile (#673). When it is given, a call that no place could evaluate gets the
     /// fail mode, and a bundle that errors at runtime is denied by name; <see langword="null"/> keeps both as an internal error, which blocks.</param>
     /// <param name="resident">The resident process (#658), which is asked first for every evaluation and keeps the module warm; the
@@ -70,20 +66,21 @@ internal sealed class LocalPolicy : IDisposable
     /// process is not turned on, and then the module is loaded here, as before.</param>
     /// <param name="profiles">The server's profiles of this call (#729); opened here when <see langword="null"/>.</param>
     public static LocalPolicy Load(
-        string folder, IReadOnlyDictionary<string, string?> env, string? repositoryRoot = null, IReadOnlyList<IRegoCompiler>? compilers = null,
+        string folder, IReadOnlyDictionary<string, string?> env, IPolicyEngine engine, string? repositoryRoot = null,
         ResidentSession? resident = null, FailModeContext? failMode = null, Repository.HookProfiles? profiles = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(folder);
         ArgumentNullException.ThrowIfNull(env);
+        ArgumentNullException.ThrowIfNull(engine);
         var cache = PolicyCache.DefaultDirectory(env);
         var root = repositoryRoot ?? Directory.GetCurrentDirectory();
         resident?.ThrowIfUnusable();
-        var repository = (profiles ?? Repository.HookProfiles.Open(env, root, resident, compilers)).Repository;
+        var repository = (profiles ?? Repository.HookProfiles.Open(env, root, resident, engine)).Repository;
         // Only a process that already ran is asked: a hook that started one, or failed to, does not wait for it and decides this call
         // in-process.
         if (resident is null || resident.Start != ResidentStart.AlreadyRunning)
         {
-            var policy = RegoPolicy.Load(folder, cache, compilers);
+            var policy = engine.Load(folder, cache);
             var only = new InProcessPolicyEvaluator(policy);
             return new LocalPolicy(policy.Version, policy.Bundles, root, new EvaluationOrder([only]), only, failMode) { _repository = repository };
         }
@@ -91,7 +88,7 @@ internal sealed class LocalPolicy : IDisposable
         // Reading the sources throws for a folder that cannot be read, as loading the module does. The module is not loaded here:
         // the resident process has it, and this process loads it only when that does not answer.
         var sources = PolicySources.Load(folder);
-        var inProcess = new InProcessPolicyEvaluator(() => LoadRecorded(folder, cache, compilers, sources.Version));
+        var inProcess = new InProcessPolicyEvaluator(() => LoadRecorded(engine, folder, cache, sources.Version));
         var residentEvaluator = new ResidentPolicyEvaluator(resident.Client, Path.GetFullPath(folder), sources.Version, Path.GetFullPath(cache), resident.Budget);
         var local = new LocalPolicy(sources.Version, sources.Bundles, root, new EvaluationOrder([residentEvaluator, inProcess]), inProcess, failMode);
         local._repository = repository;
@@ -119,14 +116,17 @@ internal sealed class LocalPolicy : IDisposable
     /// module that fails while it runs is denied by name in the repository policy, and a profile that is missing or unusable is left to
     /// the fail mode the hook applies next to it.</summary>
     /// <param name="env">The <c>SENTINEL_HOOK_</c> settings.</param>
+    /// <param name="engine">The engine that loads a profile module the resident process does not answer for.</param>
     /// <param name="repositoryRoot">The working directory of the hook; the current directory when <see langword="null"/>.</param>
     /// <param name="profiles">The server's profiles of this call (#729); opened here, with no resident process, when <see langword="null"/>.</param>
     /// <exception cref="InvalidDataException">The cached node map cannot be read; the caller blocks the call.</exception>
-    public static LocalPolicy? LoadRepositoryOnly(IReadOnlyDictionary<string, string?> env, string? repositoryRoot = null, Repository.HookProfiles? profiles = null)
+    public static LocalPolicy? LoadRepositoryOnly(
+        IReadOnlyDictionary<string, string?> env, IPolicyEngine engine, string? repositoryRoot = null, Repository.HookProfiles? profiles = null)
     {
         ArgumentNullException.ThrowIfNull(env);
+        ArgumentNullException.ThrowIfNull(engine);
         var root = repositoryRoot ?? Directory.GetCurrentDirectory();
-        return (profiles ?? Repository.HookProfiles.Open(env, root, resident: null, compilers: null)).Repository is { } repository
+        return (profiles ?? Repository.HookProfiles.Open(env, root, resident: null, engine)).Repository is { } repository
             ? new LocalPolicy("repository", [], root, new EvaluationOrder([]), inProcess: null, failMode: null) { _repository = repository, _folderless = true }
             : null;
     }
@@ -189,7 +189,7 @@ internal sealed class LocalPolicy : IDisposable
         var input = PolicyInputBuilder.Build(
             cli, toolName, toolInput, session, _findings, _repositoryRoot, _repository?.Scope.Repository ?? "", _repository?.Scope.Node ?? "");
         var json = PolicyInputSerializer.Serialize(input);
-        var before = existing.Outcome ?? OutcomeDecision.FromHook(existing.Decision, existing.Reason, ChecksSource);
+        var before = existing.Outcome ?? OutcomeDecision.FromHook(existing.Decision, existing.Reason, OutcomeDecision.ChecksSource);
         // The organisation's rules and the node's bundle (#656) are combined with the local folder strictest-wins, so the folder
         // can tighten what the profile sets and never loosen it. They come first: a profile module that failed while it ran denies by
         // its name and ends the order, so the folder is not evaluated (#729); a folder that failed at load denies by its own name.
@@ -267,9 +267,9 @@ internal sealed class LocalPolicy : IDisposable
 
     // The decision, the severity actions and the audit entry carry the version read at load, so the module the fallback loads must be
     // that version. A folder that changed since does not answer: the call is blocked, as for any policy that cannot be evaluated.
-    internal static RegoPolicy LoadRecorded(string folder, string cache, IReadOnlyList<IRegoCompiler>? compilers, string recorded)
+    internal static IPolicyModule LoadRecorded(IPolicyEngine engine, string folder, string cache, string recorded)
     {
-        var policy = RegoPolicy.Load(folder, cache, compilers);
+        var policy = engine.Load(folder, cache);
         if (!string.Equals(policy.Version, recorded, StringComparison.Ordinal))
         {
             policy.Dispose();

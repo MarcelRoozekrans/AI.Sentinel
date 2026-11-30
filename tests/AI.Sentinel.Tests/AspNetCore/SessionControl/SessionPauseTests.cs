@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Net;
 using System.Text.Json;
 using AI.Sentinel.ClaudeCode;
+using AI.Sentinel.ClaudeCode.Policy.Rego;
 using AI.Sentinel.ClaudeCode.Resident;
 using AI.Sentinel.Profiles;
 using AI.Sentinel.Tests.AspNetCore.PolicyFolder;
@@ -46,7 +47,7 @@ public sealed class SessionPauseTests : IDisposable
         public Link(SessionControlTestHost host, ResidentState state, HttpMessageHandler? handler = null)
         {
             Board = new PauseBoard(state);
-            Service = new ResidentService(null, null, Board);
+            Service = new ResidentService(RegoPolicyEngine.Default(), null, Board);
             _http = new HttpClient(handler ?? new SignedInHandler(host.Handler));
             var refresher = new ProfileRefresher(state, _http, new Uri("http://localhost"), Service, ShortTiming, TimeProvider.System);
             var link = new ServerLink(_http, new Uri("http://localhost"), Board, refresher, ShortTiming, TimeProvider.System);
@@ -339,7 +340,7 @@ public sealed class SessionPauseTests : IDisposable
         var state = State();
         var board = new PauseBoard(state);
         board.Add(new PausedSession("s-1", "incident review", null));
-        using var service = new ResidentService(null, null, board);
+        using var service = new ResidentService(RegoPolicyEngine.Default(), null, board);
 
         var evaluate = service.Answer(new ResidentRequest { Op = ResidentOps.Evaluate, Folder = "/nowhere", Version = "v", CacheDirectory = "/nowhere", Input = "{}", Session = "s-1" });
         var profile = service.Answer(new ResidentRequest { Op = ResidentOps.EvaluateProfile, Repository = "*", Input = "{}", Session = "s-1" });
@@ -359,7 +360,7 @@ public sealed class SessionPauseTests : IDisposable
     {
         var state = State();
         var board = new PauseBoard(state);
-        using var service = new ResidentService([new ChildProcessCompiler()], null, board);
+        using var service = new ResidentService(new RegoPolicyEngine([new ChildProcessCompiler()]), null, board);
         var folder = Path.Combine(_dir, "policy-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(folder);
         await File.WriteAllTextAsync(Path.Combine(folder, "a.rego"), $"package sentinel\n\nimport rego.v1\n\ndeny contains \"unique {Guid.NewGuid():N}\" if input.kind == \"shell\"\n", Ct);

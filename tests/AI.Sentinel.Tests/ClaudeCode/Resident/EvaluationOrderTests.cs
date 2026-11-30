@@ -41,7 +41,7 @@ public class EvaluationOrderTests : IDisposable
 
     private LocalPolicy Load(int budgetMs = 15, Func<ResidentLaunch, bool>? start = null) =>
         LocalPolicy.Load(
-            _folder, Env(budgetMs), "/work/repo", RegoPolicyTestSupport.Compilers(new ChildProcessCompiler()),
+            _folder, Env(budgetMs), RegoPolicyTestSupport.Engine(new ChildProcessCompiler()), "/work/repo",
             ResidentSession.Open(Env(budgetMs), start ?? (_ => false)));
 
     /// <summary>Loads the module in the resident process: the first call after a start is slower than the budget.</summary>
@@ -55,7 +55,7 @@ public class EvaluationOrderTests : IDisposable
     public async Task The_resident_process_answers_first_and_the_decision_says_so()
     {
         RegoPolicyTestSupport.Prime(_folder);
-        await using var host = new HostedResident(_state, compilers: RegoPolicyTestSupport.Compilers(new ChildProcessCompiler()));
+        await using var host = new HostedResident(_state, engine: RegoPolicyTestSupport.Engine(new ChildProcessCompiler()));
         await host.WaitUntilListeningAsync();
         Warm();
 
@@ -79,7 +79,7 @@ public class EvaluationOrderTests : IDisposable
         {
             using var policy = Load(budgetMs: 60_000, start: _ =>
             {
-                host = new HostedResident(_state, compilers: RegoPolicyTestSupport.Compilers(new ChildProcessCompiler()));
+                host = new HostedResident(_state, engine: RegoPolicyTestSupport.Engine(new ChildProcessCompiler()));
                 host.WaitUntilListeningAsync().Wait(TestContext.Current.CancellationToken);
                 Warm();
                 return true;
@@ -104,7 +104,7 @@ public class EvaluationOrderTests : IDisposable
     public async Task The_resident_answer_is_the_answer_of_an_in_process_evaluation()
     {
         RegoPolicyTestSupport.Prime(_folder);
-        await using var host = new HostedResident(_state, compilers: RegoPolicyTestSupport.Compilers(new ChildProcessCompiler()));
+        await using var host = new HostedResident(_state, engine: RegoPolicyTestSupport.Engine(new ChildProcessCompiler()));
         await host.WaitUntilListeningAsync();
         Warm();
         var calls = new[]
@@ -116,7 +116,7 @@ public class EvaluationOrderTests : IDisposable
         foreach (var (tool, input) in calls)
         {
             using var viaResident = Load();
-            using var inProcess = LocalPolicy.Load(_folder, RegoPolicyTestSupport.Env(), "/work/repo", RegoPolicyTestSupport.Compilers(new ChildProcessCompiler()));
+            using var inProcess = LocalPolicy.Load(_folder, RegoPolicyTestSupport.Env(), RegoPolicyTestSupport.Engine(new ChildProcessCompiler()), "/work/repo");
             var a = viaResident.Decide(Allowed, PolicyClis.ClaudeCode, tool, Json(input), "s");
             var b = inProcess.Decide(Allowed, PolicyClis.ClaudeCode, tool, Json(input), "s");
 
@@ -134,12 +134,12 @@ public class EvaluationOrderTests : IDisposable
         try
         {
             RegoPolicyTestSupport.Prime(folder);
-            await using var host = new HostedResident(_state, compilers: RegoPolicyTestSupport.Compilers(new ChildProcessCompiler()));
+            await using var host = new HostedResident(_state, engine: RegoPolicyTestSupport.Engine(new ChildProcessCompiler()));
             await host.WaitUntilListeningAsync();
             for (var attempt = 0; attempt < 2; attempt++)
             {
                 using var policy = LocalPolicy.Load(
-                    folder, Env(attempt == 0 ? 60_000 : 15), "/work/repo", RegoPolicyTestSupport.Compilers(new ChildProcessCompiler()),
+                    folder, Env(attempt == 0 ? 60_000 : 15), RegoPolicyTestSupport.Engine(new ChildProcessCompiler()), "/work/repo",
                     ResidentSession.Open(Env(attempt == 0 ? 60_000 : 15), _ => false));
 
                 Assert.True(policy.Severities().TryGet(AI.Sentinel.Detection.Severity.High, out var outcome));
@@ -208,15 +208,15 @@ public class EvaluationOrderTests : IDisposable
     {
         RegoPolicyTestSupport.Prime(_folder);
         var cache = RegoPolicyTestSupport.SharedCache;
-        var compilers = RegoPolicyTestSupport.Compilers(new ChildProcessCompiler());
+        var engine = RegoPolicyTestSupport.Engine(new ChildProcessCompiler());
         var recorded = PolicySources.Load(_folder).Version;
-        using (LocalPolicy.LoadRecorded(_folder, cache, compilers, recorded))
+        using (LocalPolicy.LoadRecorded(engine, _folder, cache, recorded))
         {
         }
 
         File.AppendAllText(Directory.GetFiles(_folder, "*.rego", SearchOption.AllDirectories).First(), "\n# changed\n");
 
-        Assert.Throws<InvalidOperationException>(() => LocalPolicy.LoadRecorded(_folder, cache, compilers, recorded));
+        Assert.Throws<InvalidOperationException>(() => LocalPolicy.LoadRecorded(engine, _folder, cache, recorded));
     }
 
     [Fact]
@@ -239,7 +239,7 @@ public class EvaluationOrderTests : IDisposable
             // The hooks fail closed: what the folder holds, such as the node map, could be another user's, so the load fails and
             // the caller blocks the call.
             var error = Assert.Throws<UnauthorizedAccessException>(
-                () => LocalPolicy.Load(_folder, Env(), "/work/repo", RegoPolicyTestSupport.Compilers(new ChildProcessCompiler()), session));
+                () => LocalPolicy.Load(_folder, Env(), RegoPolicyTestSupport.Engine(new ChildProcessCompiler()), "/work/repo", session));
 
             Assert.Equal(ResidentStart.Unusable, session.Start);
             Assert.Contains(_state, error.Message, StringComparison.Ordinal);
@@ -258,12 +258,12 @@ public class EvaluationOrderTests : IDisposable
         var folder = RegoPolicyTestSupport.Folder(("p/bad.rego", "package sentinel\nthis is not rego\n"));
         try
         {
-            await using var host = new HostedResident(_state, compilers: RegoPolicyTestSupport.Compilers(new ChildProcessCompiler()));
+            await using var host = new HostedResident(_state, engine: RegoPolicyTestSupport.Engine(new ChildProcessCompiler()));
             await host.WaitUntilListeningAsync();
 
             // The resident process cannot load it and neither can the hook: the call blocks as before, it does not pass.
             Assert.ThrowsAny<Exception>(() => LocalPolicy.Load(
-                folder, Env(), "/work/repo", RegoPolicyTestSupport.Compilers(new ChildProcessCompiler()), ResidentSession.Open(Env(), _ => false)));
+                folder, Env(), RegoPolicyTestSupport.Engine(new ChildProcessCompiler()), "/work/repo", ResidentSession.Open(Env(), _ => false)));
         }
         finally
         {
@@ -342,7 +342,7 @@ public class EvaluationOrderTests : IDisposable
     {
         RegoPolicyTestSupport.Prime(_folder);
         var input = Json("""{"command":"cat a | grep b && git push origin main"}""");
-        await using var host = new HostedResident(_state, compilers: RegoPolicyTestSupport.Compilers(new ChildProcessCompiler()));
+        await using var host = new HostedResident(_state, engine: RegoPolicyTestSupport.Engine(new ChildProcessCompiler()));
         await host.WaitUntilListeningAsync();
         Warm();
         var answering = P95(() => Load(), input);
@@ -384,7 +384,7 @@ public class EvaluationOrderTests : IDisposable
 
         var exit = await AI.Sentinel.ClaudeCode.Cli.Program.RunAsync(
             ["pre-tool-use"], new StringReader("""{"session_id":"cc-1","tool_name":"Bash","tool_input":{"command":"git push"}}"""),
-            stdout, new StringWriter(), new ExactMatchEmbeddingGenerator(), reviewer: null, policyCompilers: null,
+            stdout, new StringWriter(), new ExactMatchEmbeddingGenerator(), reviewer: null, RegoPolicyEngine.Default(),
             residentStart: _ => { starts++; return true; });
 
         Assert.Equal(0, exit);

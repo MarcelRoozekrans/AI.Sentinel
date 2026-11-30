@@ -48,7 +48,7 @@ public class ResidentProfileEvaluationTests : IDisposable
     }
 
     private CachedNodePolicies Policies(ResidentState state, IResidentProfiles? resident) =>
-        new(state, Pinned, "acme", () => DateTimeOffset.UtcNow, ProfileDecider.CompiledDirectory(state), RegoPolicyTestSupport.Compilers(new ChildProcessCompiler()), resident);
+        new(state, Pinned, "acme", () => DateTimeOffset.UtcNow, ProfileDecider.CompiledDirectory(state), RegoPolicyTestSupport.Engine(new ChildProcessCompiler()), resident);
 
     [Fact]
     public void The_resident_answer_is_used_and_names_the_hash_of_the_module_text_not_the_signed_field()
@@ -119,7 +119,7 @@ public class ResidentProfileEvaluationTests : IDisposable
         var resident = new FakeResidentProfiles(() => new RegoDecision(DecisionOutcome.Allow, ["warm"]));
         var other = new CachedNodePolicies(
             state, PinnedProfileKeys.Create([ProfileSigningKey.Generate().PublicKey]), "acme", () => DateTimeOffset.UtcNow,
-            ProfileDecider.CompiledDirectory(state), compilers: null, resident);
+            ProfileDecider.CompiledDirectory(state), RegoPolicyEngine.Default(), resident);
 
         Assert.Null(other.ForRepository(Repository, Input));
         Assert.Null(other.Organisation(Input));
@@ -129,9 +129,9 @@ public class ResidentProfileEvaluationTests : IDisposable
     [Fact]
     public async Task The_resident_process_answers_only_with_the_module_the_hook_verified()
     {
-        await using var host = new HostedResident(_state, compilers: RegoPolicyTestSupport.Compilers(new ChildProcessCompiler()));
+        await using var host = new HostedResident(_state, engine: RegoPolicyTestSupport.Engine(new ChildProcessCompiler()));
         await host.WaitUntilListeningAsync();
-        using var service = new ResidentService(RegoPolicyTestSupport.Compilers(new ChildProcessCompiler()));
+        using var service = new ResidentService(RegoPolicyTestSupport.Engine(new ChildProcessCompiler()));
         service.InstallProfile(Repository, service.LoadProfileModule(State(), RegoPolicyTestSupport.Baseline), DateTimeOffset.UtcNow.AddHours(1), "sha256:baseline");
 
         var same = service.Answer(new ResidentRequest { Op = ResidentOps.EvaluateProfile, Repository = Repository, ModuleHash = "sha256:baseline", Input = Input });
@@ -187,7 +187,7 @@ public class ResidentProfileEvaluationTests : IDisposable
             [ResidentSettings.DirectoryVariable] = _state,
         };
 
-        var profiles = HookProfiles.Open(env, _state, resident: null, compilers: null);
+        var profiles = HookProfiles.Open(env, _state, resident: null, RegoPolicyEngine.Default());
 
         Assert.Null(profiles.Repository);
         Assert.Same(FailModeContext.NotSignedIn, profiles.FailMode);
@@ -198,7 +198,7 @@ public class ResidentProfileEvaluationTests : IDisposable
     {
         var env = new Dictionary<string, string?>(StringComparer.Ordinal) { [ResidentSettings.DirectoryVariable] = _state };
 
-        Assert.Equal(new HookProfiles(null, null), HookProfiles.Open(env, _state, resident: null, compilers: null));
+        Assert.Equal(new HookProfiles(null, null), HookProfiles.Open(env, _state, resident: null, RegoPolicyEngine.Default()));
     }
 
     private sealed class FakeResidentProfiles(Func<RegoDecision?> answer) : IResidentProfiles

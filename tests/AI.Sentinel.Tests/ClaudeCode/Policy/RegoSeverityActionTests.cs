@@ -32,7 +32,7 @@ public class RegoSeverityActionTests : IDisposable
         var folder = RegoPolicyTestSupport.Folder(bundles.Select(b => (b.Path, "package sentinel\nimport rego.v1\n" + b.Rego)).ToArray());
         _folders.Add(folder);
         using var policy = LocalPolicy.Load(
-            folder, RegoPolicyTestSupport.Env(), "/work/repo", RegoPolicyTestSupport.Compilers(new ChildProcessCompiler()));
+            folder, RegoPolicyTestSupport.Env(), RegoPolicyTestSupport.Engine(new ChildProcessCompiler()), "/work/repo");
         return policy.Severities();
     }
 

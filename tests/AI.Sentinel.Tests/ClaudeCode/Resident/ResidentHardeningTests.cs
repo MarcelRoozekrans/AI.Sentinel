@@ -1,4 +1,5 @@
 using System.Text;
+using AI.Sentinel.ClaudeCode.Policy.Rego;
 using AI.Sentinel.ClaudeCode.Resident;
 using Xunit;
 
@@ -23,7 +24,7 @@ public sealed class ResidentHardeningTests : IDisposable
         var state = State();
         File.WriteAllText(Path.Combine(state.Directory, ResidentState.PauseFile), "not a pause file");
         var board = new PauseBoard(state);
-        using var service = new ResidentService(null, null, board);
+        using var service = new ResidentService(RegoPolicyEngine.Default(), null, board);
 
         var denied = service.Answer(Evaluation());
         board.Replace([]);

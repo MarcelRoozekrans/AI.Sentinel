@@ -23,11 +23,11 @@ internal static class ProfileDecider
     /// <param name="now">The current time.</param>
     /// <param name="inputJson">The policy input.</param>
     /// <param name="cacheDirectory">Where the compiled forms are kept.</param>
-    /// <param name="compilers">The compilers for a module that is not cached.</param>
+    /// <param name="engine">The engine that loads the module.</param>
     /// <param name="slot">Which cached profile to read; <see langword="null"/> for the one profile of the state folder.</param>
     public static ProfileDecision Decide(
         ResidentState state, PinnedProfileKeys pinned, string organisation, string repository, DateTimeOffset now,
-        string inputJson, string cacheDirectory, IReadOnlyList<IRegoCompiler>? compilers, string? slot = null)
+        string inputJson, string cacheDirectory, IPolicyEngine engine, string? slot = null)
     {
         ArgumentNullException.ThrowIfNull(state);
         var verification = state.ReadProfile(pinned, organisation, repository, now, slot);
@@ -41,7 +41,7 @@ internal static class ProfileDecider
             return new ProfileDecision(null, verification.Rejection);
         }
 
-        return new ProfileDecision(Evaluate(state, verification.Profile!, inputJson, cacheDirectory, compilers), ProfileRejection.None);
+        return new ProfileDecision(Evaluate(state, verification.Profile!, inputJson, cacheDirectory, engine), ProfileRejection.None);
     }
 
     /// <summary>The identity of a module by its text, the lowercase hex sha256 of its UTF-8 bytes. The hook and the resident process
@@ -63,11 +63,11 @@ internal static class ProfileDecider
     /// <summary>The decision of the module of <paramref name="profile"/>, a profile that passed its check, loaded in this process.</summary>
     /// <exception cref="PolicyBundleException">The module loaded and failed while it ran; the hook denies that by name (ADR-237). A module
     /// that does not load throws what the load threw, and the hook blocks the call as an internal error.</exception>
-    public static RegoDecision Evaluate(ResidentState state, PolicyProfile profile, string inputJson, string cacheDirectory, IReadOnlyList<IRegoCompiler>? compilers)
+    public static RegoDecision Evaluate(ResidentState state, PolicyProfile profile, string inputJson, string cacheDirectory, IPolicyEngine engine)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(profile);
-        using var module = RegoPolicy.Load(ModuleFolder(state, profile.Module), cacheDirectory, compilers);
+        using var module = engine.Load(ModuleFolder(state, profile.Module), cacheDirectory);
         try
         {
             return module.Evaluate(inputJson);

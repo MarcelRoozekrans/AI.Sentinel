@@ -42,25 +42,25 @@ public static class Program
         // The hook starts itself with this to keep the compiled policy warm between calls (SENTINEL_HOOK_RESIDENT=on).
         if (ResidentCommand.Matches(args))
         {
-            return await ResidentCommand.RunAsync(RegoPolicy.HookCompilers(), Console.Error).ConfigureAwait(false);
+            return await ResidentCommand.RunAsync(RegoPolicyEngine.ForHook(), Console.Error).ConfigureAwait(false);
         }
 
-        return await RunAsync(args, Console.In, Console.Out, Console.Error, embeddingGenerator: null, reviewer: null, RegoPolicy.HookCompilers()).ConfigureAwait(false);
+        return await RunAsync(args, Console.In, Console.Out, Console.Error, embeddingGenerator: null, reviewer: null, RegoPolicyEngine.ForHook()).ConfigureAwait(false);
     }
 
     public static Task<int> RunAsync(
         string[] args, TextReader stdin, TextWriter stdout, TextWriter stderr,
         IEmbeddingGenerator<string, Embedding<float>>? embeddingGenerator = null,
         IDetectionReviewer? reviewer = null)
-        => RunAsync(args, stdin, stdout, stderr, embeddingGenerator, reviewer, policyCompilers: null);
+        => RunAsync(args, stdin, stdout, stderr, embeddingGenerator, reviewer, RegoPolicyEngine.Default());
 
-    /// <param name="policyCompilers">The compilers for a policy that is not cached; <see cref="RegoPolicy.DefaultCompilers"/>
-    /// when <see langword="null"/>. <see cref="Main"/> passes <see cref="RegoPolicy.HookCompilers"/>.</param>
+    /// <param name="policyEngine">The engine that loads a policy module. <see cref="Main"/> passes <see cref="RegoPolicyEngine.ForHook"/>,
+    /// the public overload <see cref="RegoPolicyEngine.Default"/>.</param>
     internal static async Task<int> RunAsync(
         string[] args, TextReader stdin, TextWriter stdout, TextWriter stderr,
         IEmbeddingGenerator<string, Embedding<float>>? embeddingGenerator,
         IDetectionReviewer? reviewer,
-        IReadOnlyList<IRegoCompiler>? policyCompilers,
+        IPolicyEngine policyEngine,
         Func<ResidentLaunch, bool>? residentStart = null,
         FailModeContext? failMode = null)
     {
@@ -72,7 +72,7 @@ public static class Program
 
         try
         {
-            return await RunCoreAsync(args, evt, stdin, stdout, stderr, embeddingGenerator, reviewer, policyCompilers, residentStart, failMode).ConfigureAwait(false);
+            return await RunCoreAsync(args, evt, stdin, stdout, stderr, embeddingGenerator, reviewer, policyEngine, residentStart, failMode).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
@@ -94,7 +94,7 @@ public static class Program
         string[] args, CopilotHookEvent evt, TextReader stdin, TextWriter stdout, TextWriter stderr,
         IEmbeddingGenerator<string, Embedding<float>>? embeddingGenerator,
         IDetectionReviewer? reviewer,
-        IReadOnlyList<IRegoCompiler>? policyCompilers,
+        IPolicyEngine policyEngine,
         Func<ResidentLaunch, bool>? residentStart,
         FailModeContext? failMode)
     {
@@ -137,7 +137,7 @@ public static class Program
         }
 
         // A local Rego policy (SENTINEL_HOOK_POLICY_DIR) judges a PreToolUse; one that cannot be loaded blocks the call.
-        var (policy, resident, callFailMode, blocked) = await OpenPolicyAsync(args, evt, input, hookEnv, policyCompilers, residentStart, failMode, config, audit, auditProblems, stderr).ConfigureAwait(false);
+        var (policy, resident, callFailMode, blocked) = await OpenPolicyAsync(args, evt, input, hookEnv, policyEngine, residentStart, failMode, config, audit, auditProblems, stderr).ConfigureAwait(false);
         if (blocked is { } blockedExit) return blockedExit;
         using var policyScope = policy;
         CopilotHookResult result;
@@ -417,12 +417,12 @@ public static class Program
     /// error, and its exit code is returned; running without it would skip every rule it holds. The fail mode of the call comes back with
     /// it: <paramref name="failMode"/> when one is handed in, else the one of the server's profiles (#729).</summary>
     private static async Task<(LocalPolicy? Policy, ResidentSession? Resident, FailModeContext? FailMode, int? Exit)> OpenPolicyAsync(
-        string[] args, CopilotHookEvent evt, CopilotHookInput input, IReadOnlyDictionary<string, string?> hookEnv, IReadOnlyList<IRegoCompiler>? compilers, Func<ResidentLaunch, bool>? residentStart, FailModeContext? failMode, CopilotHookConfig config,
+        string[] args, CopilotHookEvent evt, CopilotHookInput input, IReadOnlyDictionary<string, string?> hookEnv, IPolicyEngine engine, Func<ResidentLaunch, bool>? residentStart, FailModeContext? failMode, CopilotHookConfig config,
         LocalAuditSession audit, List<string> auditProblems, TextWriter stderr)
     {
         // With SENTINEL_HOOK_RESIDENT=on a hook that finds no resident process starts one, detached, and goes on in-process.
         var resident = evt == CopilotHookEvent.PreToolUse ? ResidentSession.Open(hookEnv, residentStart) : null;
-        var (policy, callFailMode, folder, error) = TryLoadPolicy(evt, hookEnv, compilers, resident, failMode);
+        var (policy, callFailMode, folder, error) = TryLoadPolicy(evt, hookEnv, engine, resident, failMode);
         if (error is null)
         {
             return (policy, resident, callFailMode, null);
@@ -438,7 +438,7 @@ public static class Program
     /// otherwise. A failure of any kind, an unreadable folder, a policy that does not compile or use a refused builtin, or a
     /// platform without the Wasmtime library, is returned rather than thrown, so the caller blocks.</summary>
     private static (LocalPolicy? Policy, FailModeContext? FailMode, string? Folder, Exception? Error) TryLoadPolicy(
-        CopilotHookEvent evt, IReadOnlyDictionary<string, string?> env, IReadOnlyList<IRegoCompiler>? compilers, ResidentSession? resident, FailModeContext? failMode)
+        CopilotHookEvent evt, IReadOnlyDictionary<string, string?> env, IPolicyEngine engine, ResidentSession? resident, FailModeContext? failMode)
     {
         if (evt != CopilotHookEvent.PreToolUse)
         {
@@ -450,11 +450,11 @@ public static class Program
         try
         {
             // The server's profiles judge the call next to the folder, and give the fail mode (#729). Without a server nothing changes.
-            var profiles = HookProfiles.Open(env, Directory.GetCurrentDirectory(), resident, compilers);
+            var profiles = HookProfiles.Open(env, Directory.GetCurrentDirectory(), resident, engine);
             failMode ??= profiles.FailMode;
             return folder is null
-                ? (LocalPolicy.LoadRepositoryOnly(env, profiles: profiles), failMode, LocalPolicy.RepositoryOnlyName, null)
-                : (LocalPolicy.Load(folder, env, compilers: compilers, resident: resident, failMode: failMode, profiles: profiles), failMode, folder, null);
+                ? (LocalPolicy.LoadRepositoryOnly(env, engine, profiles: profiles), failMode, LocalPolicy.RepositoryOnlyName, null)
+                : (LocalPolicy.Load(folder, env, engine, resident: resident, failMode: failMode, profiles: profiles), failMode, folder, null);
         }
 #pragma warning disable CA1031 // Every load failure is reported; on preToolUse it blocks the call.
         catch (Exception ex)

@@ -11,7 +11,7 @@ namespace AI.Sentinel.ClaudeCode.Policy.Rego;
 /// is rebuilt: the first call after a policy change compiles, in a child process, and the others do not. When nothing can be
 /// loaded this throws, and the caller blocks. It never answers <c>defer</c> for a policy it could not run.
 /// </summary>
-internal sealed class RegoPolicy : IDisposable
+internal sealed class RegoPolicy : IPolicyModule
 {
     private readonly WasmEvaluator _evaluator;
 

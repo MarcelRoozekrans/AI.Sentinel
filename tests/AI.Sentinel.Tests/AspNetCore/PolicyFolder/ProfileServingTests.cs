@@ -113,7 +113,7 @@ public sealed class ProfileServingTests : IDisposable
             }
 
             var policies = new CachedNodePolicies(state, pinned, "acme", () => now, RegoPolicyTestSupport.SharedCache,
-                RegoPolicyTestSupport.Compilers(new ChildProcessCompiler()));
+                RegoPolicyTestSupport.Engine(new ChildProcessCompiler()));
             var shell = PolicyInputSerializer.Serialize(PolicyInputBuilder.Build(
                 PolicyClis.ClaudeCode, "Bash", JsonDocument.Parse("{\"command\":\"ls\"}").RootElement, "s-1", [], "/work/repo"));
             var fetch = PolicyInputSerializer.Serialize(PolicyInputBuilder.Build(
@@ -273,7 +273,7 @@ public sealed class ProfileServingTests : IDisposable
                 JsonDocument.Parse("{\"command\":\"rm -rf build\"}").RootElement, "s-1", [], "/work/repo"));
 
             var decision = ProfileDecider.Decide(state, pinned, "acme", CachedNodePolicies.OrganisationRepository, now, input, RegoPolicyTestSupport.SharedCache,
-                RegoPolicyTestSupport.Compilers(new ChildProcessCompiler()));
+                RegoPolicyTestSupport.Engine(new ChildProcessCompiler()));
 
             Assert.Equal(DecisionOutcome.Deny, decision.Decision!.Outcome);
             Assert.Equal(["recursive delete"], decision.Decision.Reasons);

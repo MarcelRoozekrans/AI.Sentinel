@@ -65,7 +65,7 @@ public class ResidentProcessLifecycleTests : IDisposable
         await using var first = new HostedResident(_dir);
         await first.WaitUntilListeningAsync();
 
-        var second = await ResidentHost.RunAsync(first.Settings, compilers: null, TestContext.Current.CancellationToken);
+        var second = await ResidentHost.RunAsync(first.Settings, RegoPolicyEngine.Default(), TestContext.Current.CancellationToken);
 
         Assert.Equal(ResidentExit.AlreadyRunning, second);
         Assert.False(first.Run.IsCompleted);

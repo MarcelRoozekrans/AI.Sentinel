@@ -6,12 +6,12 @@ namespace AI.Sentinel.ClaudeCode.Resident;
 /// cannot be loaded throws, on every evaluation.</summary>
 internal sealed class InProcessPolicyEvaluator : IPolicyEvaluator, IDisposable
 {
-    private readonly Func<RegoPolicy> _load;
-    private RegoPolicy? _policy;
+    private readonly Func<IPolicyModule> _load;
+    private IPolicyModule? _policy;
 
-    public InProcessPolicyEvaluator(Func<RegoPolicy> load) => _load = load;
+    public InProcessPolicyEvaluator(Func<IPolicyModule> load) => _load = load;
 
-    public InProcessPolicyEvaluator(RegoPolicy loaded)
+    public InProcessPolicyEvaluator(IPolicyModule loaded)
     {
         _policy = loaded;
         _load = () => loaded;

@@ -402,7 +402,7 @@ public class RepositoryNodePolicyTests : IDisposable
             pinned, "acme", CachedNodePolicies.OrganisationRepository, Now, CachedNodePolicies.SlotOf(CachedNodePolicies.OrganisationRepository));
         state.StoreProfile(signer.Issue(SignedProfileTests.Sample() with { Organisation = "acme", Repository = Repo, Module = NodeAllows }),
             pinned, "acme", Repo, Now, CachedNodePolicies.SlotOf(Repo));
-        var policies = new CachedNodePolicies(state, pinned, "acme", () => Now, RegoPolicyTestSupport.SharedCache, RegoPolicyTestSupport.Compilers(new ChildProcessCompiler()));
+        var policies = new CachedNodePolicies(state, pinned, "acme", () => Now, RegoPolicyTestSupport.SharedCache, RegoPolicyTestSupport.Engine(new ChildProcessCompiler()));
         var scope = new RepositoryScope(Repo, "node-a", StrictMode: true);
         var input = PolicyInputSerializer.Serialize(PolicyInputBuilder.Build(
             PolicyClis.ClaudeCode, "Bash", Json("""{"command":"rm -rf build"}"""), "s-1", [], "/work/repo", scope.Repository, scope.Node));
@@ -421,7 +421,7 @@ public class RepositoryNodePolicyTests : IDisposable
         var folder = RegoPolicyTestSupport.StandardFolder();
         try
         {
-            using var local = LocalPolicy.Load(folder, RegoPolicyTestSupport.Env(), repo, RegoPolicyTestSupport.Compilers(new ChildProcessCompiler()));
+            using var local = LocalPolicy.Load(folder, RegoPolicyTestSupport.Env(), RegoPolicyTestSupport.Engine(new ChildProcessCompiler()), repo);
             var scope = RepositoryScope.Resolve(repo, new NodeMap([new("github.com/acme/alpha", "node-a")]), true);
             // The profile denies curl; the local folder denies rm -rf and asks for a fetch; the profile also tries to allow rm.
             local.RepositoryPolicy = new RepositoryPolicy(scope, new RepositoryTestSupport.FakePolicies(
@@ -455,7 +455,7 @@ public class RepositoryNodePolicyTests : IDisposable
             "package sentinel\n\nimport rego.v1\n\ndeny contains \"wrong node\" if input.node != \"node-a\"\n\ndeny contains \"wrong repository\" if input.repository != \"github.com/acme/alpha\"\n"));
         try
         {
-            using var local = LocalPolicy.Load(folder, RegoPolicyTestSupport.Env(), repo, RegoPolicyTestSupport.Compilers(new ChildProcessCompiler()));
+            using var local = LocalPolicy.Load(folder, RegoPolicyTestSupport.Env(), RegoPolicyTestSupport.Engine(new ChildProcessCompiler()), repo);
             var scope = RepositoryScope.Resolve(repo, new NodeMap([new("github.com/acme/alpha", "node-a")]), true);
             var without = local.Decide(Allowed, PolicyClis.ClaudeCode, "Bash", Json("""{"command":"ls"}"""), "s-1");
             local.RepositoryPolicy = new RepositoryPolicy(scope, NoNodePolicies.Instance);
@@ -476,15 +476,15 @@ public class RepositoryNodePolicyTests : IDisposable
     {
         var repo = RepositoryTestSupport.Repo(_root, "a", "https://github.com/acme/alpha.git");
         var env = new Dictionary<string, string?>(StringComparer.Ordinal) { [ResidentSettings.EnableVariable] = "on", [ResidentSettings.DirectoryVariable] = _state };
-        Assert.Null(HookProfiles.Open(env, repo, resident: null, compilers: null).Repository);
+        Assert.Null(HookProfiles.Open(env, repo, resident: null, RegoPolicyEngine.Default()).Repository);
 
         ResidentState.Open(ResidentSettings.FromEnvironment(env)!).WriteNodeMap(new NodeMap([new("github.com/acme/alpha", "node-a")]));
-        var opened = HookProfiles.Open(env, repo, resident: null, compilers: null).Repository!;
+        var opened = HookProfiles.Open(env, repo, resident: null, RegoPolicyEngine.Default()).Repository!;
 
         Assert.Equal("node-a", opened.Scope.Node);
         Assert.Equal("github.com/acme/alpha", opened.Scope.Repository);
         File.WriteAllText(Path.Combine(ResidentPaths.Directory(ResidentSettings.FromEnvironment(env)!), ResidentState.NodesFile), "not a map");
-        Assert.Throws<InvalidDataException>(() => HookProfiles.Open(env, repo, resident: null, compilers: null).Repository);
+        Assert.Throws<InvalidDataException>(() => HookProfiles.Open(env, repo, resident: null, RegoPolicyEngine.Default()).Repository);
     }
 
     [Fact]
@@ -496,7 +496,7 @@ public class RepositoryNodePolicyTests : IDisposable
         ResidentState.Open(settings);
         Directory.CreateDirectory(Path.Combine(ResidentPaths.Directory(settings), ResidentState.NodesFile));
 
-        Assert.Throws<InvalidDataException>(() => HookProfiles.Open(env, repo, resident: null, compilers: null).Repository);
+        Assert.Throws<InvalidDataException>(() => HookProfiles.Open(env, repo, resident: null, RegoPolicyEngine.Default()).Repository);
     }
 
     [Fact]
@@ -505,11 +505,11 @@ public class RepositoryNodePolicyTests : IDisposable
         var repo = RepositoryTestSupport.Repo(_root, "a", "https://github.com/acme/alpha.git");
         var stranger = RepositoryTestSupport.Repo(_root, "stranger", "https://github.com/acme/stranger.git");
         var env = new Dictionary<string, string?>(StringComparer.Ordinal) { [ResidentSettings.EnableVariable] = "on", [ResidentSettings.DirectoryVariable] = _state };
-        Assert.Null(LocalPolicy.LoadRepositoryOnly(env, repo));
+        Assert.Null(LocalPolicy.LoadRepositoryOnly(env, RegoPolicyEngine.Default(), repo));
 
         ResidentState.Open(ResidentSettings.FromEnvironment(env)!).WriteNodeMap(new NodeMap([new("github.com/acme/alpha", "node-a")]));
-        using var owned = LocalPolicy.LoadRepositoryOnly(env, repo)!;
-        using var strict = LocalPolicy.LoadRepositoryOnly(env, stranger)!;
+        using var owned = LocalPolicy.LoadRepositoryOnly(env, RegoPolicyEngine.Default(), repo)!;
+        using var strict = LocalPolicy.LoadRepositoryOnly(env, RegoPolicyEngine.Default(), stranger)!;
         var policies = new RepositoryTestSupport.FakePolicies(
             _ => RepositoryTestSupport.Decision(DecisionOutcome.Deny, "organisation forbids it"),
             (_, _) => RepositoryTestSupport.Decision(DecisionOutcome.Allow, "node allows it"));
@@ -532,7 +532,7 @@ public class RepositoryNodePolicyTests : IDisposable
         var repo = RepositoryTestSupport.Repo(_root, "a", "https://github.com/acme/alpha.git");
         var env = new Dictionary<string, string?>(StringComparer.Ordinal) { [ResidentSettings.EnableVariable] = "on", [ResidentSettings.DirectoryVariable] = _state };
         ResidentState.Open(ResidentSettings.FromEnvironment(env)!).WriteNodeMap(new NodeMap([new("github.com/acme/alpha", "node-a")]));
-        using var policy = LocalPolicy.LoadRepositoryOnly(env, repo)!;
+        using var policy = LocalPolicy.LoadRepositoryOnly(env, RegoPolicyEngine.Default(), repo)!;
         policy.RepositoryPolicy = new RepositoryPolicy(policy.RepositoryPolicy!.Scope, new RepositoryTestSupport.FakePolicies(
             _ => RepositoryTestSupport.Decision(DecisionOutcome.Allow, "organisation allows it"),
             (_, _) => RepositoryTestSupport.Decision(DecisionOutcome.Allow, "node allows it")));
@@ -553,7 +553,7 @@ public class RepositoryNodePolicyTests : IDisposable
         ResidentState.Open(settings).WriteNodeMap(new NodeMap([new("github.com/acme/alpha", "node-a")]));
         File.WriteAllText(Path.Combine(ResidentPaths.Directory(settings), ResidentState.NodesFile), "garbage");
 
-        Assert.Throws<InvalidDataException>(() => LocalPolicy.LoadRepositoryOnly(env, _root));
+        Assert.Throws<InvalidDataException>(() => LocalPolicy.LoadRepositoryOnly(env, RegoPolicyEngine.Default(), _root));
     }
 
     [Fact]
@@ -561,7 +561,7 @@ public class RepositoryNodePolicyTests : IDisposable
     {
         var env = new Dictionary<string, string?>(StringComparer.Ordinal);
 
-        Assert.Null(HookProfiles.Open(env, _root, resident: null, compilers: null).Repository);
+        Assert.Null(HookProfiles.Open(env, _root, resident: null, RegoPolicyEngine.Default()).Repository);
     }
 
     private static bool CanRead(string file)

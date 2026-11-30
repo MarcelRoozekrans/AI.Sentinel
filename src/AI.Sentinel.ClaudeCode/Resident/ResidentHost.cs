@@ -15,8 +15,7 @@ internal static class ResidentHost
 {
     /// <summary>Runs until the idle timeout, a shutdown request or <paramref name="ct"/>.</summary>
     /// <param name="settings">The settings.</param>
-    /// <param name="compilers">The compilers for a policy that is not cached; <see cref="RegoPolicy.DefaultCompilers"/> when
-    /// <see langword="null"/>.</param>
+    /// <param name="engine">The engine that loads the policy modules the process keeps warm.</param>
     /// <param name="ct">Stops the process.</param>
     /// <param name="listening">Called once the socket accepts connections.</param>
     /// <param name="tokens">The sign-in the process holds.</param>
@@ -24,7 +23,7 @@ internal static class ResidentHost
     /// <param name="approvals">Where the approval operations go (#662), or <see langword="null"/> when no server is configured.</param>
     /// <param name="forwarder">Sends the local audit to the server as events; none when <see langword="null"/>.</param>
     public static async Task<ResidentExit> RunAsync(
-        ResidentSettings settings, IReadOnlyList<IRegoCompiler>? compilers, CancellationToken ct, Action? listening = null, SignIn.TokenSession? tokens = null, ServerLinkSettings? server = null,
+        ResidentSettings settings, IPolicyEngine engine, CancellationToken ct, Action? listening = null, SignIn.TokenSession? tokens = null, ServerLinkSettings? server = null,
         ServerApprovals.IApprovalChannel? approvals = null, Events.EventForwarder? forwarder = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
@@ -65,7 +64,7 @@ internal static class ResidentHost
         {
             var state = ResidentState.Open(settings);
             var board = new PauseBoard(state);
-            var service = new ResidentService(compilers, tokens, board, approvals: approvals);
+            var service = new ResidentService(engine, tokens, board, approvals: approvals);
             return await ServeAsync(listener, settings, service, ct, listening, LinkOf(state, board, service, tokens, server), forwarder).ConfigureAwait(false);
         }
         finally

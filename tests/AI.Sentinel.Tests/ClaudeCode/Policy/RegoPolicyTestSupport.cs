@@ -104,6 +104,9 @@ internal static class RegoPolicyTestSupport
     public static IReadOnlyList<IRegoCompiler> Compilers(ChildProcessCompiler child) =>
         [child, new RestrictionOverride(new OpaBinaryCompiler(), child.Unrestricted)];
 
+    /// <summary>The engine of a hook with <see cref="Compilers"/>.</summary>
+    public static IPolicyEngine Engine(ChildProcessCompiler child) => new RegoPolicyEngine(Compilers(child));
+
     /// <summary>Compiles the policy in a child process and leaves the result in the shared cache, so a hook run in this
     /// process finds it there and never loads the Go runtime of the interop compiler itself.</summary>
     public static void Prime(string folder, string? cache = null)

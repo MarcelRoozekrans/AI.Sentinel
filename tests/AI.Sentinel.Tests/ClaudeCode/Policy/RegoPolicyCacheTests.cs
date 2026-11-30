@@ -30,8 +30,8 @@ public class RegoPolicyCacheTests : IDisposable
         LocalPolicy.Load(
             _folder,
             RegoPolicyTestSupport.Env(cache ?? _cache),
-            "/work/repo",
-            [.. compilers.Append(new OpaBinaryCompiler()).Select(c => (IRegoCompiler)new CountingCompiler(c, () => ++_compiles))]);
+            new RegoPolicyEngine([.. compilers.Append(new OpaBinaryCompiler()).Select(c => (IRegoCompiler)new CountingCompiler(c, () => ++_compiles))]),
+            "/work/repo");
 
     private LocalPolicy Load(params IRegoCompiler[] compilers) => Load(null, compilers);
 
@@ -133,7 +133,7 @@ public class RegoPolicyCacheTests : IDisposable
         }
 
         Assert.Throws<InvalidOperationException>(() =>
-            LocalPolicy.Load(_folder, RegoPolicyTestSupport.Env(_cache), "/work/repo", [new MissingCompiler()]));
+            LocalPolicy.Load(_folder, RegoPolicyTestSupport.Env(_cache), new RegoPolicyEngine([new MissingCompiler()]), "/work/repo"));
     }
 
     [Fact]
