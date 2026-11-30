@@ -39,7 +39,9 @@ internal static class RepositoryTestSupport
     }
 
     /// <summary>A policy set that answers from <paramref name="organisation"/> and <paramref name="nodes"/>, both given the input.</summary>
-    internal sealed class FakePolicies(Func<string, RegoDecision?> organisation, Func<string, string, RegoDecision?> nodes) : INodePolicies
+    internal sealed class FakePolicies(
+        Func<string, RegoDecision?> organisation, Func<string, string, RegoDecision?> nodes,
+        Func<string, IReadOnlyDictionary<string, string>?>? defaults = null) : INodePolicies
     {
         public int Calls { get; private set; }
 
@@ -54,6 +56,8 @@ internal static class RepositoryTestSupport
             Calls++;
             return nodes(repository, inputJson);
         }
+
+        public IReadOnlyDictionary<string, string>? SeverityDefaults(string repository) => defaults?.Invoke(repository);
     }
 
     public static RegoDecision Decision(DecisionOutcome outcome, string reason) => new(outcome, [reason]);

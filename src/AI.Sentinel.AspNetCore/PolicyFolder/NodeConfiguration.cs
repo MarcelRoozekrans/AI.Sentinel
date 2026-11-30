@@ -1,4 +1,5 @@
 using System.Text.Json;
+using AI.Sentinel.ClaudeCode;
 using AI.Sentinel.ClaudeCode.Policy.Repository;
 using AI.Sentinel.Profiles;
 
@@ -175,6 +176,19 @@ internal sealed class NodeConfiguration
         if (settings?.ProfileLifetimeHours is { } most && most > MaxProfileLifetimeHours)
         {
             throw new InvalidDataException($"the node '{node.Id}' has a profile lifetime of more than {MaxProfileLifetimeHours} hours");
+        }
+
+        if (settings?.SeverityDefaults is { } defaults)
+        {
+            try
+            {
+                // The hooks read the defaults this way (#731); a name they cannot read would deny every call on every PC of the node.
+                _ = SeverityActions.Parse(defaults);
+            }
+            catch (FormatException ex)
+            {
+                throw new InvalidDataException($"the node '{node.Id}' has severity_defaults that cannot be read: {ex.Message}", ex);
+            }
         }
 
         var namesApproval = parent?.NamesApproval;

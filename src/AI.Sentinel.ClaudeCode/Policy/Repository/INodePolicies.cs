@@ -11,4 +11,8 @@ internal interface INodePolicies
     /// <summary>The decision of the bundle of the node that owns <paramref name="repository"/>; <see langword="null"/> when none is
     /// cached or the cached one is not usable.</summary>
     RegoDecision? ForRepository(string repository, string inputJson);
+
+    /// <summary>The <c>severity_defaults</c> of the profile of <paramref name="repository"/>, as the server issued them;
+    /// <see langword="null"/> when no usable profile is cached.</summary>
+    IReadOnlyDictionary<string, string>? SeverityDefaults(string repository);
 }

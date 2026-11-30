@@ -1,5 +1,4 @@
 using AI.Sentinel.Detection;
-using AI.Sentinel.Profiles;
 
 namespace AI.Sentinel.ClaudeCode;
 
@@ -41,14 +40,6 @@ internal sealed class SeverityActions
         }
 
         return map.Count == 0 ? None : new SeverityActions(map);
-    }
-
-    /// <summary>The severity defaults of a signed profile, read as a policy's severity outcomes are.</summary>
-    /// <exception cref="FormatException">A severity or an action name is not known.</exception>
-    public static SeverityActions FromProfile(PolicyProfile profile)
-    {
-        ArgumentNullException.ThrowIfNull(profile);
-        return Parse(profile.SeverityDefaults);
     }
 
     /// <summary>The map as severity names and outcome names, the form <see cref="Parse"/> reads back.</summary>

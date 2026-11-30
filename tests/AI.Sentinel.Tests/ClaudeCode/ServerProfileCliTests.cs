@@ -53,8 +53,12 @@ public class ServerProfileCliTests : IDisposable
     [
         SignInSettings.ServerVariable, SignInSettings.IssuerVariable, SignInSettings.ClientIdVariable, ResidentSettings.DirectoryVariable,
         ResidentSettings.EnableVariable, ResidentSettings.BudgetVariable, RepositoryScope.StrictVariable, "SENTINEL_HOOK_POLICY_DIR",
-        HookAuditTestSupport.SqliteVar, "SENTINEL_APPROVAL_CONFIG",
+        HookAuditTestSupport.SqliteVar, "SENTINEL_APPROVAL_CONFIG", "SENTINEL_HOOK_ON_HIGH",
     ];
+
+    // A social security number in a shell command: a High finding of a rule-based detector (SEC-23), which the organisation's baseline
+    // leaves to the severity outcomes. The built-in outcome for High is deny.
+    private const string Pii = "echo 123-45-6789";
 
     private readonly Dictionary<string, string?> _saved = Variables.ToDictionary(v => v, Environment.GetEnvironmentVariable, StringComparer.Ordinal);
     private readonly string _savedDirectory = Directory.GetCurrentDirectory();
@@ -108,7 +112,9 @@ public class ServerProfileCliTests : IDisposable
     private PinnedProfileKeys Pinned => PinnedProfileKeys.Create([_key.PublicKey]);
 
     /// <summary>A PC that signed in and whose resident process fetched the node map and the profiles of the organisation, alpha and beta.</summary>
-    private void SignedIn(string? organisationModule = RegoPolicyTestSupport.Baseline, string? alphaModule = AlphaBundle, string failMode = ProfileFailModes.Closed)
+    private void SignedIn(
+        string? organisationModule = RegoPolicyTestSupport.Baseline, string? alphaModule = AlphaBundle, string failMode = ProfileFailModes.Closed,
+        IReadOnlyDictionary<string, string>? alphaDefaults = null)
     {
         ServerConfigured();
         _state.WritePinnedKeys(Organisation, Pinned);
@@ -120,18 +126,22 @@ public class ServerProfileCliTests : IDisposable
 
         if (alphaModule is not null)
         {
-            Store(Alpha, alphaModule, failMode);
+            Store(Alpha, alphaModule, failMode, severityDefaults: alphaDefaults);
         }
 
         Store(Beta, BetaBundle, failMode);
     }
 
-    private void Store(string repository, string module, string failMode = ProfileFailModes.Closed, DateTimeOffset? issuedAt = null)
+    private void Store(
+        string repository, string module, string failMode = ProfileFailModes.Closed, DateTimeOffset? issuedAt = null,
+        IReadOnlyDictionary<string, string>? severityDefaults = null)
     {
         var at = issuedAt ?? DateTimeOffset.UtcNow;
         var signer = new ProfileSigner(_key, new FixedClock(at));
-        var profile = SignedProfileTests.Sample() with
+        var sample = SignedProfileTests.Sample();
+        var profile = sample with
         {
+            SeverityDefaults = severityDefaults ?? sample.SeverityDefaults,
             Organisation = Organisation,
             Repository = repository,
             Node = string.Equals(repository, CachedNodePolicies.OrganisationRepository, StringComparison.Ordinal) ? "acme" : "node",
@@ -360,6 +370,58 @@ public class ServerProfileCliTests : IDisposable
 
         Assert.Equal(["deny", "deny", "allow"], silent.Select(r => r.Item1), StringComparer.Ordinal);
         Assert.Equal(silent, answering);
+    }
+
+    [Theory]
+    [MemberData(nameof(Clis))]
+    public async Task The_severity_defaults_of_the_node_profile_decide_a_finding_in_the_repositories_it_owns(string cli)
+    {
+        SignedIn(alphaDefaults: new Dictionary<string, string>(StringComparer.Ordinal) { ["high"] = "log" });
+
+        var (inAlpha, alphaText) = await RunAsync(cli, _alpha, Pii);
+        var (inBeta, _) = await RunAsync(cli, _beta, Pii);
+
+        Assert.True(string.Equals(inAlpha, "allow", StringComparison.Ordinal), alphaText);
+        Assert.Equal("deny", inBeta);
+    }
+
+    [Theory]
+    [MemberData(nameof(Clis))]
+    public async Task A_severity_variable_the_developer_sets_tightens_the_defaults_of_the_profile(string cli)
+    {
+        SignedIn(alphaDefaults: new Dictionary<string, string>(StringComparer.Ordinal) { ["high"] = "log" });
+        Environment.SetEnvironmentVariable("SENTINEL_HOOK_ON_HIGH", "Block");
+
+        var (outcome, _) = await RunAsync(cli, _alpha, Pii);
+
+        Assert.Equal("deny", outcome);
+    }
+
+    [Theory]
+    [MemberData(nameof(Clis))]
+    public async Task The_severity_actions_of_the_organisation_module_apply_next_to_the_defaults(string cli)
+    {
+        // The node's default lets a High finding pass silently; the organisation's module sets guidance for it, which is stricter.
+        const string Sets = "package sentinel\nimport rego.v1\nseverity_actions contains {\"severity\": \"high\", \"outcome\": \"guidance\"}\n";
+        SignedIn(organisationModule: Sets, alphaDefaults: new Dictionary<string, string>(StringComparer.Ordinal) { ["high"] = "log" });
+
+        var (outcome, text) = await RunAsync(cli, _alpha, Pii);
+
+        Assert.Equal("allow", outcome);
+        Assert.Contains("SEC-23", text, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [MemberData(nameof(Clis))]
+    public async Task Severity_defaults_that_cannot_be_read_deny_by_the_name_of_the_profile(string cli)
+    {
+        SignedIn(failMode: ProfileFailModes.Ask, alphaDefaults: new Dictionary<string, string>(StringComparer.Ordinal) { ["high"] = "explode" });
+
+        var (outcome, text) = await RunAsync(cli, _alpha, "ls");
+
+        Assert.Equal("deny", outcome);
+        Assert.Contains("node:node-a", text, StringComparison.Ordinal);
+        Assert.Contains("severity_defaults", text, StringComparison.Ordinal);
     }
 
     /// <summary>A resident process on the state folder that holds the cached profiles. Its server link never reaches a server, so it

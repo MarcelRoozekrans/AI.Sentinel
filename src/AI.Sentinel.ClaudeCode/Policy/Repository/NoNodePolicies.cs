@@ -10,4 +10,6 @@ internal sealed class NoNodePolicies : INodePolicies
     public RegoDecision? Organisation(string inputJson) => null;
 
     public RegoDecision? ForRepository(string repository, string inputJson) => null;
+
+    public IReadOnlyDictionary<string, string>? SeverityDefaults(string repository) => null;
 }
