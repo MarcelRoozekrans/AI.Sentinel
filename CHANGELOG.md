@@ -9,6 +9,17 @@ Subsequent entries are generated automatically by
 [release-please](https://github.com/googleapis/release-please) from
 [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [7.0.0](https://github.com/MarcelRoozekrans/AI.Sentinel/compare/v6.9.4...v7.0.0) (2026-11-29)
+
+
+### ⚠ BREAKING CHANGES
+
+* **server:** nodes.json must state version, a whole number of at least 1, raised with every change. A policy folder without it is refused and the last good configuration stays in force; on a fresh server nothing is published until version is added.
+
+### Features
+
+* **server:** require version in nodes.json ([#747](https://github.com/MarcelRoozekrans/AI.Sentinel/issues/747)) ([284d47e](https://github.com/MarcelRoozekrans/AI.Sentinel/commit/284d47e98f4f139b117e0220546c5ef00b2850bc)), closes [#726](https://github.com/MarcelRoozekrans/AI.Sentinel/issues/726)
+
 ## [6.9.4](https://github.com/MarcelRoozekrans/AI.Sentinel/compare/v6.9.3...v6.9.4) (2026-11-28)
 
 
