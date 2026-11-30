@@ -59,6 +59,40 @@ public class PolicyCacheEntryTests : IDisposable
     }
 
     [Fact]
+    public void Without_a_user_sid_no_windows_directory_is_private_and_no_entry_is_trusted()
+    {
+        Assert.False(PolicyCache.IsPrivate(User, null, [new(true, User)]));
+        Assert.False(PolicyCache.IsTrustedEntry(User, null, [new(true, User)]));
+    }
+
+    [Fact]
+    public void A_windows_identity_that_is_missing_or_not_a_sid_has_no_sid()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        Assert.Null(PolicyCache.SidOf(null));
+        Assert.Null(PolicyCache.SidOf(new NTAccount("someone")));
+        Assert.Equal("S-1-5-32-545", PolicyCache.SidOf(UsersSid()));
+    }
+
+    [Fact]
+    public void A_windows_cache_directory_is_created_with_its_missing_parents_and_kept_when_it_exists()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var nested = Path.Combine(_cache, "parent", "cache");
+
+        Assert.Equal(nested, PolicyCache.Prepare(nested));
+        Assert.Equal(nested, PolicyCache.Prepare(nested));
+    }
+
+    [Fact]
     public void An_entry_the_user_wrote_in_the_private_directory_reads_back()
     {
         var dir = PolicyCache.Prepare(_cache);

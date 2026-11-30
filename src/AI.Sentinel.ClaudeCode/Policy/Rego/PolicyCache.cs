@@ -123,27 +123,25 @@ internal static class PolicyCache
     private static bool IsPrivateWindows(string dir)
     {
         var security = new DirectoryInfo(dir).GetAccessControl();
-        return IsPrivate(OwnerOf(security), CurrentUserSid(), RulesOf(security));
+        return IsPrivate(SidOf(security.GetOwner(typeof(SecurityIdentifier))), SidOf(WindowsIdentity.GetCurrent().User), RulesOf(security));
     }
 
     [SupportedOSPlatform("windows")]
     private static bool IsTrustedEntryWindows(FileStream entry)
     {
         var security = entry.GetAccessControl();
-        return IsTrustedEntry(OwnerOf(security), CurrentUserSid(), RulesOf(security));
+        return IsTrustedEntry(SidOf(security.GetOwner(typeof(SecurityIdentifier))), SidOf(WindowsIdentity.GetCurrent().User), RulesOf(security));
     }
 
+    /// <summary>The SID of an identity, or <see langword="null"/> when there is none or it is not a SID: a descriptor without an owner,
+    /// or a token without a user. The checks read a missing SID as not trusted.</summary>
     [SupportedOSPlatform("windows")]
-    private static string CurrentUserSid() =>
-        WindowsIdentity.GetCurrent().User?.Value ?? throw new InvalidOperationException("the current Windows user has no SID");
-
-    [SupportedOSPlatform("windows")]
-    private static string? OwnerOf(FileSystemSecurity security) => (security.GetOwner(typeof(SecurityIdentifier)) as SecurityIdentifier)?.Value;
+    internal static string? SidOf(IdentityReference? identity) => (identity as SecurityIdentifier)?.Value;
 
     [SupportedOSPlatform("windows")]
     private static IEnumerable<AccessRule> RulesOf(FileSystemSecurity security) =>
         security.GetAccessRules(true, true, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>()
-            .Select(rule => new AccessRule(rule.AccessControlType == AccessControlType.Allow, (rule.IdentityReference as SecurityIdentifier)?.Value));
+            .Select(rule => new AccessRule(rule.AccessControlType == AccessControlType.Allow, SidOf(rule.IdentityReference)));
 
     // Full control for the user alone, inherited by what is created inside, and nothing inherited from the parent.
     [SupportedOSPlatform("windows")]
@@ -166,21 +164,21 @@ internal static class PolicyCache
     private const string AdministratorsSid = "S-1-5-32-544";
 
     /// <summary>Whether a Windows ACL is private to <paramref name="userSid"/>: owned by the user, and no one but the user,
-    /// the system and the administrators is allowed anything. A deny rule never opens a directory.</summary>
-    internal static bool IsPrivate(string? ownerSid, string userSid, IEnumerable<AccessRule> rules)
+    /// the system and the administrators is allowed anything. A deny rule never opens a directory. Without a user SID nothing is private.</summary>
+    internal static bool IsPrivate(string? ownerSid, string? userSid, IEnumerable<AccessRule> rules)
     {
         ArgumentNullException.ThrowIfNull(rules);
-        return string.Equals(ownerSid, userSid, StringComparison.OrdinalIgnoreCase) && AllowsOnlyTrusted(rules, userSid);
+        return userSid is not null && string.Equals(ownerSid, userSid, StringComparison.OrdinalIgnoreCase) && AllowsOnlyTrusted(rules, userSid);
     }
 
     /// <summary>Whether a Windows cache entry can be trusted: owned by the user, the system or the administrators, and no one else is
-    /// allowed anything, as <see cref="IsPrivate(string?, string, IEnumerable{AccessRule})"/> asks of the directory. The owner may be
+    /// allowed anything, as <see cref="IsPrivate(string?, string?, IEnumerable{AccessRule})"/> asks of the directory. The owner may be
     /// the system or the administrators because a file an elevated process creates is owned by the administrators by default, and both
     /// are trusted by the access rules already; another account can only make itself the owner.</summary>
-    internal static bool IsTrustedEntry(string? ownerSid, string userSid, IEnumerable<AccessRule> rules)
+    internal static bool IsTrustedEntry(string? ownerSid, string? userSid, IEnumerable<AccessRule> rules)
     {
         ArgumentNullException.ThrowIfNull(rules);
-        return ownerSid is not null && IsTrusted(ownerSid, userSid) && AllowsOnlyTrusted(rules, userSid);
+        return userSid is not null && ownerSid is not null && IsTrusted(ownerSid, userSid) && AllowsOnlyTrusted(rules, userSid);
     }
 
     private static bool AllowsOnlyTrusted(IEnumerable<AccessRule> rules, string userSid) =>
