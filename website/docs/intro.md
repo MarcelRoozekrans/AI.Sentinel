@@ -37,6 +37,7 @@ AI.Sentinel ships as 15 focused NuGet packages so you only take dependencies you
 | `AI.Sentinel.Mcp` / `.Mcp.Cli` | Stdio MCP proxy that scans `tools/call` + `prompts/get` for any MCP-speaking host |
 | `AI.Sentinel.ClaudeCode` / `.ClaudeCode.Cli` | Native hook adapter for Claude Code's `settings.json` hooks |
 | `AI.Sentinel.Copilot` / `.Copilot.Cli` | Native hook adapter for GitHub Copilot's `hooks.json` |
+| `AI.Sentinel.Policy.Rego` | Local Rego policy engine of the hook CLIs, with the OPA compiler and Wasmtime; only the hook CLIs reference it |
 
 ## What's next
 

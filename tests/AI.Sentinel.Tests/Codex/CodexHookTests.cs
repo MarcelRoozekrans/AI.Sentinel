@@ -8,6 +8,7 @@ using AI.Sentinel.Authorization;
 using AI.Sentinel.ClaudeCode;
 using AI.Sentinel.ClaudeCode.Policy;
 using AI.Sentinel.Codex.Cli;
+using AI.Sentinel.Policy.Rego;
 using AI.Sentinel.Tests.ClaudeCode.Policy;
 using AI.Sentinel.Tests.Helpers;
 using Microsoft.Extensions.DependencyInjection;

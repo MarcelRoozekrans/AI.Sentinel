@@ -79,7 +79,7 @@ internal sealed class ResidentSession : IResidentProfiles
         }
 
         var paused = new OutcomeDecision(DecisionOutcome.Deny, pause.DenyReason(), [PauseSource]);
-        var existing = output.Outcome ?? OutcomeDecision.FromHook(output.Decision, output.Reason, LocalPolicy.ChecksSource);
+        var existing = output.Outcome ?? OutcomeDecision.FromHook(output.Decision, output.Reason, OutcomeDecision.ChecksSource);
         return OutcomeDecision.Strictest([existing, paused]).ToHookOutput(canAsk: true);
     }
 }

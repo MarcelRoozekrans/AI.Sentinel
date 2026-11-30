@@ -7,7 +7,7 @@ namespace AI.Sentinel.ClaudeCode.Resident;
 /// for loading one. A module is kept per policy folder, and replaced when the hook names another version of that folder.
 /// </summary>
 internal sealed class ResidentService(
-    IReadOnlyList<IRegoCompiler>? compilers, SignIn.TokenSession? tokens = null, PauseBoard? pauses = null, TimeProvider? time = null,
+    IPolicyEngine engine, SignIn.TokenSession? tokens = null, PauseBoard? pauses = null, TimeProvider? time = null,
     ServerApprovals.IApprovalChannel? approvals = null) : IDisposable
 {
     /// <summary>The most policy folders kept loaded; the least recently asked for goes first.</summary>
@@ -18,18 +18,18 @@ internal sealed class ResidentService(
     /// <summary>Test seam: called once the pause has been checked and the evaluation is about to start.</summary>
     internal Action? AfterPauseCheck { get; set; }
 
-    private readonly List<(string Folder, RegoPolicy Policy)> _loaded = [];
-    private readonly Dictionary<string, (RegoPolicy Policy, DateTimeOffset ExpiresAt, string? ModuleHash)> _profiles = new(StringComparer.Ordinal);
+    private readonly List<(string Folder, IPolicyModule Policy)> _loaded = [];
+    private readonly Dictionary<string, (IPolicyModule Policy, DateTimeOffset ExpiresAt, string? ModuleHash)> _profiles = new(StringComparer.Ordinal);
 
     /// <summary>Loads the policy module of a profile, outside the gate, so a slow compile never holds up an answer. The module goes
     /// into a folder named by its hash, as <see cref="ProfileDecider"/> keeps it.</summary>
-    public RegoPolicy LoadProfileModule(ResidentState state, string module) =>
-        RegoPolicy.Load(ProfileDecider.ModuleFolder(state, module), ProfileDecider.CompiledDirectory(state), compilers);
+    public IPolicyModule LoadProfileModule(ResidentState state, string module) =>
+        engine.Load(ProfileDecider.ModuleFolder(state, module), ProfileDecider.CompiledDirectory(state));
 
     /// <summary>Puts <paramref name="policy"/> in place of the warm module of <paramref name="repository"/>; the next decision uses it,
     /// and a decision running now finishes on the module it started with. The profile answers until <paramref name="expiresAt"/>, and
     /// only a hook that names <paramref name="moduleHash"/>, the <see cref="ProfileDecider.ModuleHashOf"/> of its module text, or names none.</summary>
-    public void InstallProfile(string repository, RegoPolicy policy, DateTimeOffset expiresAt, string? moduleHash = null)
+    public void InstallProfile(string repository, IPolicyModule policy, DateTimeOffset expiresAt, string? moduleHash = null)
     {
         ArgumentNullException.ThrowIfNull(policy);
         lock (_gate)
@@ -74,7 +74,7 @@ internal sealed class ResidentService(
         AfterPauseCheck?.Invoke();
         lock (_gate)
         {
-            RegoPolicy policy;
+            IPolicyModule policy;
             try
             {
                 policy = Policy(request.Folder, request.Version, request.CacheDirectory);
@@ -93,7 +93,7 @@ internal sealed class ResidentService(
     }
 
     // The bundle ran here and failed: that is a bundle error, which the hook denies by name (ADR-237, #716), never no answer.
-    private static ResidentResponse Evaluated(RegoPolicy policy, string input)
+    private static ResidentResponse Evaluated(IPolicyModule policy, string input)
     {
         try
         {
@@ -230,8 +230,8 @@ internal sealed class ResidentService(
         };
     }
 
-    // Called under the gate. A WasmEvaluator is not thread safe, so one evaluation runs at a time.
-    private RegoPolicy Policy(string folder, string version, string cacheDirectory)
+    // Called under the gate. A policy module is not thread safe, so one evaluation runs at a time.
+    private IPolicyModule Policy(string folder, string version, string cacheDirectory)
     {
         var index = _loaded.FindIndex(l => string.Equals(l.Folder, folder, StringComparison.Ordinal));
         if (index >= 0)
@@ -248,7 +248,7 @@ internal sealed class ResidentService(
             _loaded.RemoveAt(index);
         }
 
-        var policy = RegoPolicy.Load(folder, cacheDirectory, compilers);
+        var policy = engine.Load(folder, cacheDirectory);
         if (!string.Equals(policy.Version, version, StringComparison.Ordinal))
         {
             // The folder changed between the hook's read and this one. The hook evaluates the version it read.

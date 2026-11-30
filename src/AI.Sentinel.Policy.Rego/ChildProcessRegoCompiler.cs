@@ -1,8 +1,9 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Text;
+using AI.Sentinel.ClaudeCode.Policy.Rego;
 
-namespace AI.Sentinel.ClaudeCode.Policy.Rego;
+namespace AI.Sentinel.Policy.Rego;
 
 /// <summary>
 /// Compiles a policy in a child process that runs <see cref="PolicyCompileCommand"/>: by default the hook executable itself.
@@ -13,9 +14,6 @@ namespace AI.Sentinel.ClaudeCode.Policy.Rego;
 /// </summary>
 internal sealed class ChildProcessRegoCompiler : IRegoCompiler
 {
-    /// <summary>How long a compile may take. A policy compiles in well under a second; a child that takes this long hangs.</summary>
-    public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(30);
-
     private readonly string _fileName;
     private readonly IReadOnlyList<string> _leadingArgs;
     private readonly string? _unavailable;
@@ -24,7 +22,7 @@ internal sealed class ChildProcessRegoCompiler : IRegoCompiler
     /// <param name="fileName">The program to start.</param>
     /// <param name="leadingArgs">The arguments before <see cref="PolicyCompileCommand.Verb"/> and its own.</param>
     /// <param name="unavailable">Why the child cannot compile here, or <see langword="null"/> when it can.</param>
-    /// <param name="timeout">How long to wait for the child; <see cref="DefaultTimeout"/> when <see langword="null"/>.</param>
+    /// <param name="timeout">How long to wait for the child; <see cref="IRegoCompiler.DefaultTimeout"/> when <see langword="null"/>.</param>
     public ChildProcessRegoCompiler(string fileName, IReadOnlyList<string> leadingArgs, string? unavailable = null, TimeSpan? timeout = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(fileName);
@@ -32,7 +30,7 @@ internal sealed class ChildProcessRegoCompiler : IRegoCompiler
         _fileName = fileName;
         _leadingArgs = leadingArgs;
         _unavailable = unavailable;
-        _timeout = timeout ?? DefaultTimeout;
+        _timeout = timeout ?? IRegoCompiler.DefaultTimeout;
     }
 
     public string Name => "interop";

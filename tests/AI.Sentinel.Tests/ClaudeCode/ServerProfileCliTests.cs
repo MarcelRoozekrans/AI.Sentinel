@@ -147,12 +147,12 @@ public class ServerProfileCliTests : IDisposable
         Directory.SetCurrentDirectory(folder);
         var stdout = new StringWriter();
         var stderr = new StringWriter();
-        var compilers = RegoPolicyTestSupport.Compilers(new ChildProcessCompiler());
+        var engine = RegoPolicyTestSupport.Engine(new ChildProcessCompiler());
         if (string.Equals(cli, "claude", StringComparison.Ordinal))
         {
             var json = $$$"""{"session_id":"sp","tool_name":"Bash","tool_input":{"command":"{{{command}}}"}}""";
             var exit = await ClaudeProgram.RunAsync(
-                ["pre-tool-use"], new StringReader(json), stdout, stderr, new ExactMatchEmbeddingGenerator(), reviewer: null, compilers,
+                ["pre-tool-use"], new StringReader(json), stdout, stderr, new ExactMatchEmbeddingGenerator(), reviewer: null, engine,
                 residentStart: _ => false);
             var text = stdout + "\n" + stderr;
             var outcome = exit == 2 || text.Contains("\"permissionDecision\":\"deny\"", StringComparison.Ordinal) ? "deny"
@@ -163,7 +163,7 @@ public class ServerProfileCliTests : IDisposable
 
         var copilot = $$$"""{"sessionId":"sp","toolName":"bash","toolArgs":{"command":"{{{command}}}"}}""";
         var code = await CopilotProgram.RunAsync(
-            ["pre-tool-use"], new StringReader(copilot), stdout, stderr, new ExactMatchEmbeddingGenerator(), reviewer: null, compilers,
+            ["pre-tool-use"], new StringReader(copilot), stdout, stderr, new ExactMatchEmbeddingGenerator(), reviewer: null, engine,
             residentStart: _ => false);
         var all = stdout + "\n" + stderr;
         return (all.Contains("\"decision\":\"Block\"", StringComparison.Ordinal) ? "deny" : code == 0 ? "allow" : $"exit {code}", all);
@@ -370,7 +370,7 @@ public class ServerProfileCliTests : IDisposable
         var tokens = new TokenSession(new OidcDeviceClient(new HttpClient(), signIn, TimeProvider.System), null, TimeProvider.System);
         tokens.Set(new TokenSet("access", null, DateTimeOffset.UtcNow.AddHours(1)));
         var host = new HostedResident(
-            _stateRoot, compilers: RegoPolicyTestSupport.Compilers(new ChildProcessCompiler()), tokens: tokens,
+            _stateRoot, engine: RegoPolicyTestSupport.Engine(new ChildProcessCompiler()), tokens: tokens,
             server: new ServerLinkSettings(new Uri("https://sentinel.example.com"), ServerLinkTiming.Default, new UnreachableHandler()));
         await host.WaitUntilListeningAsync();
         var client = new ResidentClient(host.Settings);

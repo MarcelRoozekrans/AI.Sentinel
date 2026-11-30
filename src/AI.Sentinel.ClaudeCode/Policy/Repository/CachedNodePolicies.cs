@@ -13,7 +13,7 @@ namespace AI.Sentinel.ClaudeCode.Policy.Repository;
 /// </summary>
 internal sealed class CachedNodePolicies(
     ResidentState state, PinnedProfileKeys pinned, string organisation, Func<DateTimeOffset> now, string cacheDirectory,
-    IReadOnlyList<IRegoCompiler>? compilers, IResidentProfiles? resident = null) : INodePolicies
+    IPolicyEngine engine, IResidentProfiles? resident = null) : INodePolicies
 {
     /// <summary>The repository value of the profile that holds the organisation's top-level rules.</summary>
     public const string OrganisationRepository = "*";
@@ -49,6 +49,6 @@ internal sealed class CachedNodePolicies(
         }
 
         return resident?.Evaluate(repository, ProfileDecider.ModuleHashOf(profile.Module), inputJson)
-            ?? ProfileDecider.Evaluate(state, profile, inputJson, cacheDirectory, compilers);
+            ?? ProfileDecider.Evaluate(state, profile, inputJson, cacheDirectory, engine);
     }
 }

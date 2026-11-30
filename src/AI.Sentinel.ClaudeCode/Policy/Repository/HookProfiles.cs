@@ -23,11 +23,11 @@ internal sealed record HookProfiles(RepositoryPolicy? Repository, FailModeContex
     /// <param name="env">The <c>SENTINEL_HOOK_</c> settings.</param>
     /// <param name="workingDirectory">The working directory of the hook.</param>
     /// <param name="resident">The resident process; <see langword="null"/> when it is off, and then every profile is evaluated here.</param>
-    /// <param name="compilers">The compilers for a profile module that is not compiled yet.</param>
+    /// <param name="engine">The engine that loads a profile module the resident process does not answer for.</param>
     /// <exception cref="InvalidDataException">The cached node map cannot be read; the hook blocks the call.</exception>
     /// <exception cref="UnauthorizedAccessException">The state folder is open to other users; the hook blocks the call.</exception>
     public static HookProfiles Open(
-        IReadOnlyDictionary<string, string?> env, string workingDirectory, ResidentSession? resident, IReadOnlyList<IRegoCompiler>? compilers)
+        IReadOnlyDictionary<string, string?> env, string workingDirectory, ResidentSession? resident, IPolicyEngine engine)
     {
         ArgumentNullException.ThrowIfNull(env);
         resident?.ThrowIfUnusable();
@@ -51,7 +51,7 @@ internal sealed record HookProfiles(RepositoryPolicy? Repository, FailModeContex
         var scope = RepositoryScope.Resolve(workingDirectory, map, RepositoryScope.StrictFrom(env));
         var now = DateTimeOffset.UtcNow;
         var policies = new CachedNodePolicies(
-            state, pinned.Keys, pinned.Organisation, () => now, ProfileDecider.CompiledDirectory(state), compilers, resident);
+            state, pinned.Keys, pinned.Organisation, () => now, ProfileDecider.CompiledDirectory(state), engine, resident);
         return new HookProfiles(new RepositoryPolicy(scope, policies), FailModeOf(policies, scope));
     }
 

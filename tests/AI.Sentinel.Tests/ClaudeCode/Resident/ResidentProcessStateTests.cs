@@ -3,6 +3,7 @@ using AI.Sentinel.ClaudeCode;
 using AI.Sentinel.ClaudeCode.Policy;
 using AI.Sentinel.ClaudeCode.Policy.Rego;
 using AI.Sentinel.ClaudeCode.Resident;
+using AI.Sentinel.Policy.Rego;
 using AI.Sentinel.Profiles;
 using AI.Sentinel.Tests.Profiles;
 using AI.Sentinel.Tests.ClaudeCode.Policy;
@@ -106,7 +107,7 @@ public class ResidentProcessStateTests : IDisposable
 
         var exit = await AI.Sentinel.ClaudeCode.Cli.Program.RunAsync(
             ["pre-tool-use"], new StringReader("""{"session_id":"cc-9","tool_name":"Read","tool_input":{"file_path":"/work/repo/a.cs"}}"""),
-            new StringWriter(), stderr, new ExactMatchEmbeddingGenerator(), reviewer: null, policyCompilers: null,
+            new StringWriter(), stderr, new ExactMatchEmbeddingGenerator(), reviewer: null, RegoPolicyEngine.Default(),
             residentStart: _ => { starts++; return false; });
 
         Assert.Equal(2, exit);
@@ -204,7 +205,7 @@ public class ResidentProcessStateTests : IDisposable
 
             var exit = await AI.Sentinel.ClaudeCode.Cli.Program.RunAsync(
                 ["pre-tool-use"], new StringReader("""{"session_id":"another","tool_name":"Read","tool_input":{"file_path":"/work/repo/a.cs"}}"""),
-                new StringWriter(), stderr, new ExactMatchEmbeddingGenerator(), reviewer: null, policyCompilers: null, residentStart: _ => false);
+                new StringWriter(), stderr, new ExactMatchEmbeddingGenerator(), reviewer: null, RegoPolicyEngine.Default(), residentStart: _ => false);
 
             Assert.Equal(2, exit);
             Assert.StartsWith(HookInternalError.Prefix, stderr.ToString(), StringComparison.Ordinal);
@@ -288,8 +289,8 @@ public class ResidentProcessStateTests : IDisposable
         // A newer profile that fails its check does not replace it.
         State().StoreProfile(Sign(module: "package sentinel\n", key: ProfileSigningKey.Generate()), Pinned(), Org, Repo, Now);
 
-        var denied = ProfileDecider.Decide(State(), Pinned(), Org, Repo, Now, Input("rm -rf build"), cache, RegoPolicyTestSupport.Compilers(new ChildProcessCompiler()));
-        var untouched = ProfileDecider.Decide(State(), Pinned(), Org, Repo, Now, Input("ls"), cache, RegoPolicyTestSupport.Compilers(new ChildProcessCompiler()));
+        var denied = ProfileDecider.Decide(State(), Pinned(), Org, Repo, Now, Input("rm -rf build"), cache, RegoPolicyTestSupport.Engine(new ChildProcessCompiler()));
+        var untouched = ProfileDecider.Decide(State(), Pinned(), Org, Repo, Now, Input("ls"), cache, RegoPolicyTestSupport.Engine(new ChildProcessCompiler()));
 
         Assert.Equal(DecisionOutcome.Deny, denied.Decision!.Outcome);
         Assert.Equal(["recursive delete"], denied.Decision.Reasons);
@@ -302,12 +303,12 @@ public class ResidentProcessStateTests : IDisposable
     {
         var cache = RegoPolicyTestSupport.SharedCache;
         State().StoreProfile(Sign(), Pinned(), Org, Repo, Now);
-        ProfileDecider.Decide(State(), Pinned(), Org, Repo, Now, Input("ls"), cache, RegoPolicyTestSupport.Compilers(new ChildProcessCompiler()));
+        ProfileDecider.Decide(State(), Pinned(), Org, Repo, Now, Input("ls"), cache, RegoPolicyTestSupport.Engine(new ChildProcessCompiler()));
         var file = Directory.GetFiles(Path.Combine(State().Directory, "modules"), "profile.rego", SearchOption.AllDirectories).Single();
         File.WriteAllText(file, "package sentinel\n");
 
         Assert.Throws<InvalidDataException>(() =>
-            ProfileDecider.Decide(State(), Pinned(), Org, Repo, Now, Input("rm -rf build"), cache, RegoPolicyTestSupport.Compilers(new ChildProcessCompiler())));
+            ProfileDecider.Decide(State(), Pinned(), Org, Repo, Now, Input("rm -rf build"), cache, RegoPolicyTestSupport.Engine(new ChildProcessCompiler())));
     }
 
     [Fact]
@@ -315,21 +316,21 @@ public class ResidentProcessStateTests : IDisposable
     {
         var cache = RegoPolicyTestSupport.SharedCache;
         State().StoreProfile(Sign(), Pinned(), Org, Repo, Now);
-        ProfileDecider.Decide(State(), Pinned(), Org, Repo, Now, Input("ls"), cache, RegoPolicyTestSupport.Compilers(new ChildProcessCompiler()));
+        ProfileDecider.Decide(State(), Pinned(), Org, Repo, Now, Input("ls"), cache, RegoPolicyTestSupport.Engine(new ChildProcessCompiler()));
         var file = Directory.GetFiles(Path.Combine(State().Directory, "modules"), "profile.rego", SearchOption.AllDirectories).Single();
         File.WriteAllText(Path.Combine(Path.GetDirectoryName(file)!, "extra.rego"), "package sentinel\n\ndeny contains \"unsigned\"\n");
 
         Assert.Throws<InvalidDataException>(() =>
-            ProfileDecider.Decide(State(), Pinned(), Org, Repo, Now, Input("ls"), cache, RegoPolicyTestSupport.Compilers(new ChildProcessCompiler())));
+            ProfileDecider.Decide(State(), Pinned(), Org, Repo, Now, Input("ls"), cache, RegoPolicyTestSupport.Engine(new ChildProcessCompiler())));
     }
 
     [Fact]
     public void An_expired_or_missing_profile_gives_no_decision_and_the_reason()
     {
         var cache = RegoPolicyTestSupport.SharedCache;
-        var none = ProfileDecider.Decide(State(), Pinned(), Org, Repo, Now, Input("rm -rf build"), cache, RegoPolicyTestSupport.Compilers(new ChildProcessCompiler()));
+        var none = ProfileDecider.Decide(State(), Pinned(), Org, Repo, Now, Input("rm -rf build"), cache, RegoPolicyTestSupport.Engine(new ChildProcessCompiler()));
         State().StoreProfile(Sign(), Pinned(), Org, Repo, Now);
-        var expired = ProfileDecider.Decide(State(), Pinned(), Org, Repo, Now.AddDays(30), Input("rm -rf build"), cache, RegoPolicyTestSupport.Compilers(new ChildProcessCompiler()));
+        var expired = ProfileDecider.Decide(State(), Pinned(), Org, Repo, Now.AddDays(30), Input("rm -rf build"), cache, RegoPolicyTestSupport.Engine(new ChildProcessCompiler()));
 
         Assert.Null(none.Decision);
         Assert.Null(none.Rejection);

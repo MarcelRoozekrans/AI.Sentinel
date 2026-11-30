@@ -47,7 +47,7 @@ internal static class FailModeGate
         }
 
         var input = PolicyInputBuilder.Build(cli, toolName, toolInput, session, [], repositoryRoot);
-        var existing = output.Outcome ?? OutcomeDecision.FromHook(output.Decision, output.Reason, LocalPolicy.ChecksSource);
+        var existing = output.Outcome ?? OutcomeDecision.FromHook(output.Decision, output.Reason, OutcomeDecision.ChecksSource);
         return OutcomeDecision.Strictest([existing, Decide(context, input, repositoryRoot)]).ToHookOutput(canAsk: true);
     }
 

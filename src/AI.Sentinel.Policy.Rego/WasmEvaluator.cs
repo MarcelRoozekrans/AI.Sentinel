@@ -1,8 +1,10 @@
 using System.Text;
 using System.Text.Json;
+using AI.Sentinel.ClaudeCode;
+using AI.Sentinel.ClaudeCode.Policy.Rego;
 using Wasmtime;
 
-namespace AI.Sentinel.ClaudeCode.Policy.Rego;
+namespace AI.Sentinel.Policy.Rego;
 
 /// <summary>
 /// The OPA WebAssembly ABI, driven directly through Wasmtime .NET. OpaDotNet.Wasm is not used: it is not Native AOT

@@ -12,7 +12,7 @@ internal sealed class OpaBinaryCompiler : IRegoCompiler
     private readonly string? _path;
     private readonly TimeSpan _timeout;
 
-    public OpaBinaryCompiler() : this(Find(), ChildProcessRegoCompiler.DefaultTimeout)
+    public OpaBinaryCompiler() : this(Find(), IRegoCompiler.DefaultTimeout)
     {
     }
 

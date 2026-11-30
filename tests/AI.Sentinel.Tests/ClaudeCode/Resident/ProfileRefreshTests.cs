@@ -1,7 +1,9 @@
 using System.Text.Json;
 using AI.Sentinel.ClaudeCode.Policy;
+using AI.Sentinel.ClaudeCode.Policy.Rego;
 using AI.Sentinel.ClaudeCode.Policy.Repository;
 using AI.Sentinel.ClaudeCode.Resident;
+using AI.Sentinel.Policy.Rego;
 using AI.Sentinel.Profiles;
 using AI.Sentinel.Tests.ClaudeCode.Policy;
 using Xunit;
@@ -25,7 +27,7 @@ public sealed class ProfileRefreshTests : IAsyncDisposable
     {
         _state = new ResidentState(ResidentPaths.Prepare(new ResidentSettings(_dir, ResidentSettings.DefaultIdleTimeout, ResidentSettings.DefaultBudget)));
         _state.WritePinnedKeys(FakePolicyServer.Organisation, _server.Pinned);
-        _service = new ResidentService([new ChildProcessCompiler()], null, new PauseBoard(_state));
+        _service = new ResidentService(new RegoPolicyEngine([new ChildProcessCompiler()]), null, new PauseBoard(_state));
         _http = new HttpClient(_server);
     }
 
@@ -316,7 +318,7 @@ public sealed class ProfileRefreshTests : IAsyncDisposable
         await WaitForAsync(() => refresher.HeldVersionOf(FakePolicyServer.Widgets) is not null && Shell() is "deny", "both profiles");
 
         Assert.Equal("team-a", _state.ReadNodeMap()!.NodeFor(FakePolicyServer.Widgets));
-        var policies = new CachedNodePolicies(_state, _server.Pinned, "acme", () => DateTimeOffset.UtcNow, Path.Combine(_dir, "c2"), [new ChildProcessCompiler()]);
+        var policies = new CachedNodePolicies(_state, _server.Pinned, "acme", () => DateTimeOffset.UtcNow, Path.Combine(_dir, "c2"), new RegoPolicyEngine([new ChildProcessCompiler()]));
         var fetch = PolicyInputSerializer.Serialize(PolicyInputBuilder.Build(PolicyClis.ClaudeCode, "WebFetch", JsonDocument.Parse("""{"url":"https://example.com"}""").RootElement, "s-1", [], "/work/repo"));
         Assert.Equal(AI.Sentinel.ClaudeCode.DecisionOutcome.Ask, policies.ForRepository(FakePolicyServer.Widgets, fetch)!.Outcome);
     }
@@ -358,7 +360,7 @@ public sealed class ProfileRefreshTests : IAsyncDisposable
         var first = new ProfileRefresher(_state, _http, Server, _service, Timing(), TimeProvider.System);
         _ = await first.OfferAsync("*", _server.Issue("*"), Ct);
         _service.Dispose();
-        var service = new ResidentService([new ChildProcessCompiler()], null, new PauseBoard(_state));
+        var service = new ResidentService(new RegoPolicyEngine([new ChildProcessCompiler()]), null, new PauseBoard(_state));
         _server.FailProfiles(1000);
         var refresher = new ProfileRefresher(_state, _http, Server, service, Timing(), TimeProvider.System, _log.Enqueue);
 

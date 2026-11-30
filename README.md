@@ -47,6 +47,7 @@ The embedded dashboard ships in `AI.Sentinel.AspNetCore`. Mount it on any ASP.NE
 | `AI.Sentinel.ClaudeCode` / `AI.Sentinel.ClaudeCode.Cli` | Claude Code native hook adapter — wire into `settings.json` hooks to scan UserPromptSubmit, PreToolUse, PostToolUse |
 | `AI.Sentinel.Copilot` / `AI.Sentinel.Copilot.Cli` | GitHub Copilot native hook adapter — wire into `hooks.json` to scan userPromptSubmitted, preToolUse, postToolUse |
 | `AI.Sentinel.Codex.Cli` | Codex CLI hook adapter, `sentinel-codex-hook` — wire into `hooks.json` to scan UserPromptSubmit, PreToolUse, PostToolUse; shares the library code of `AI.Sentinel.ClaudeCode` |
+| `AI.Sentinel.Policy.Rego` | The local Rego policy engine of the hook CLIs (`SENTINEL_HOOK_POLICY_DIR`): the OPA compiler and Wasmtime. Only the hook CLIs reference it, so the library packages, the server and `sentinel-mcp` carry neither native library |
 | `AI.Sentinel.Mcp` / `AI.Sentinel.Mcp.Cli` | `dotnet tool install AI.Sentinel.Mcp.Cli` — stdio MCP proxy that scans `tools/call` + `prompts/get` for any MCP-speaking host (Cursor, Continue, Cline, Windsurf, Copilot) |
 
 ```

@@ -3,6 +3,7 @@ using System.Text.Json;
 using AI.Sentinel.Audit;
 using AI.Sentinel.ClaudeCode;
 using AI.Sentinel.ClaudeCode.Policy;
+using AI.Sentinel.Policy.Rego;
 using AI.Sentinel.Tests.Helpers;
 using Xunit;
 
@@ -28,7 +29,7 @@ public class RegoPolicyDenyTests : IDisposable
     private LocalPolicy Load(string root = "/work/repo") => LoadOf(_folder, root);
 
     private static LocalPolicy LoadOf(string folder, string root = "/work/repo") =>
-        LocalPolicy.Load(folder, RegoPolicyTestSupport.Env(), root, RegoPolicyTestSupport.Compilers(new ChildProcessCompiler()));
+        LocalPolicy.Load(folder, RegoPolicyTestSupport.Env(), RegoPolicyTestSupport.Engine(new ChildProcessCompiler()), root);
 
     private static JsonElement Json(string json) => JsonDocument.Parse(json).RootElement;
 
@@ -193,10 +194,10 @@ public class RegoPolicyDenyTests : IDisposable
 
         Assert.Equal(HookDecision.Block, blockBeatsAllow.Decision);
         Assert.Equal("SEC-01 High: injection", blockBeatsAllow.Reason);
-        Assert.Equal(LocalPolicy.ChecksSource, Assert.Single(blockBeatsAllow.Outcome!.Sources));
+        Assert.Equal(OutcomeDecision.ChecksSource, Assert.Single(blockBeatsAllow.Outcome!.Sources));
         Assert.Equal("recursive delete", policyDenyBeatsWarn.Reason);
         Assert.Equal("SEC-01 High: injection; recursive delete", bothDeny.Reason);
-        Assert.Equal([LocalPolicy.ChecksSource, "policy:org-baseline,team-guidance"], bothDeny.Outcome!.Sources);
+        Assert.Equal([OutcomeDecision.ChecksSource, "policy:org-baseline,team-guidance"], bothDeny.Outcome!.Sources);
     }
 
     [Fact]

@@ -364,7 +364,7 @@ public static class HookPipelineRunner
 
         var text = $"{reason.DetectorId.Value} {reason.Severity}: {reason.Reason}";
         return best is DecisionOutcome.Ask or DecisionOutcome.Allow
-            ? new OutcomeDecision(best, text, [Policy.LocalPolicy.ChecksSource]).ToHookOutput(canAsk: true)
+            ? new OutcomeDecision(best, text, [OutcomeDecision.ChecksSource]).ToHookOutput(canAsk: true)
             : new HookOutput { Decision = DecisionOutcomes.ToHook(best), Reason = text };
     }
 

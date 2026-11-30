@@ -4,6 +4,7 @@ using AI.Sentinel.ClaudeCode;
 using AI.Sentinel.ClaudeCode.Policy;
 using AI.Sentinel.ClaudeCode.Policy.Rego;
 using AI.Sentinel.ClaudeCode.Resident;
+using AI.Sentinel.Policy.Rego;
 using AI.Sentinel.Profiles;
 using AI.Sentinel.Tests.ClaudeCode.Policy;
 using Xunit;
@@ -40,7 +41,7 @@ public class ResidentBundleErrorTests : IDisposable
     private static FakePolicyEvaluator InProcessAllows() =>
         new(OutcomeDecision.InProcess, () => new RegoDecision(DecisionOutcome.Allow, ["the in-process module allows"]));
 
-    private static IReadOnlyList<IRegoCompiler> Compilers() => RegoPolicyTestSupport.Compilers(new ChildProcessCompiler());
+    private static IPolicyEngine Engine() => RegoPolicyTestSupport.Engine(new ChildProcessCompiler());
 
     private string ClashFolder()
     {
@@ -68,7 +69,7 @@ public class ResidentBundleErrorTests : IDisposable
     public async Task A_bundle_that_errors_in_the_resident_process_denies_by_name_even_when_the_in_process_module_would_allow(string failMode)
     {
         var folder = ClashFolder();
-        await using var host = new HostedResident(_state, compilers: Compilers());
+        await using var host = new HostedResident(_state, engine: Engine());
         await host.WaitUntilListeningAsync();
         var inProcess = InProcessAllows();
         using var policy = LocalPolicy.ForEvaluators(
@@ -88,7 +89,7 @@ public class ResidentBundleErrorTests : IDisposable
     public async Task Without_a_fail_mode_a_bundle_error_in_the_resident_process_is_an_error_so_the_hook_blocks()
     {
         var folder = ClashFolder();
-        await using var host = new HostedResident(_state, compilers: Compilers());
+        await using var host = new HostedResident(_state, engine: Engine());
         await host.WaitUntilListeningAsync();
         var inProcess = InProcessAllows();
         using var policy = LocalPolicy.ForEvaluators(
@@ -126,7 +127,7 @@ public class ResidentBundleErrorTests : IDisposable
                     break;
                 case "spent":
                     // The resident process runs and would report the bundle error, but the call has no budget left to ask it.
-                    host = new HostedResident(_state, compilers: Compilers());
+                    host = new HostedResident(_state, engine: Engine());
                     await host.WaitUntilListeningAsync();
                     settings = host.Settings with { Budget = TimeSpan.Zero };
                     break;
@@ -155,7 +156,7 @@ public class ResidentBundleErrorTests : IDisposable
     public void The_resident_service_answers_a_bundle_that_errors_while_it_runs_as_a_bundle_error_without_the_message()
     {
         var folder = ClashFolder();
-        using var service = new ResidentService(Compilers());
+        using var service = new ResidentService(Engine());
 
         var response = service.Answer(EvaluateRequest(folder, PolicySources.Load(folder).Version));
 
@@ -169,7 +170,7 @@ public class ResidentBundleErrorTests : IDisposable
     public void A_policy_folder_that_changed_since_the_hook_read_it_is_no_bundle_error_so_the_hook_evaluates_the_version_it_read()
     {
         var folder = ClashFolder();
-        using var service = new ResidentService(Compilers());
+        using var service = new ResidentService(Engine());
 
         var response = service.Answer(EvaluateRequest(folder, "another-version"));
 
@@ -182,8 +183,8 @@ public class ResidentBundleErrorTests : IDisposable
     public void A_held_profile_whose_module_errors_while_it_runs_is_answered_as_a_bundle_error()
     {
         var folder = ClashFolder();
-        using var service = new ResidentService(Compilers());
-        service.InstallProfile("github.com/acme/app", RegoPolicy.Load(folder, RegoPolicyTestSupport.SharedCache, Compilers()), DateTimeOffset.UtcNow.AddHours(1));
+        using var service = new ResidentService(Engine());
+        service.InstallProfile("github.com/acme/app", Engine().Load(folder, RegoPolicyTestSupport.SharedCache), DateTimeOffset.UtcNow.AddHours(1));
 
         var response = service.Answer(new ResidentRequest
         {

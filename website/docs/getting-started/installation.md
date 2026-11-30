@@ -80,6 +80,7 @@ dotnet tool install -g AI.Sentinel.Codex.Cli        # Codex CLI hook adapter
 | `AI.Sentinel.Mcp` (library behind the `sentinel-mcp` CLI; no public embedding API) | ✓ | ✓ |
 | `AI.Sentinel.ClaudeCode` | ✓ | ✓ |
 | `AI.Sentinel.Copilot` | ✓ | ✓ |
+| `AI.Sentinel.Policy.Rego` (Rego engine of the hook CLIs) | ✓ | ✓ |
 | `AI.Sentinel.Approvals.Sqlite` | ✓ | ✓ |
 | `AI.Sentinel.Approvals.EntraPim` | ✓ | ✓ |
 | `AI.Sentinel.Cli` | ✓ | ✓ |

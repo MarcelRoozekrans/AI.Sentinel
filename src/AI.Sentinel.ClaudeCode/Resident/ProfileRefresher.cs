@@ -306,7 +306,7 @@ internal sealed class ProfileRefresher(
     // Compiled first: a module that does not load leaves the cache and the warm module as they were.
     private bool Install(string repository, SignedProfile signed, PolicyProfile profile, (string Organisation, PinnedProfileKeys Keys) pinned, DateTimeOffset now)
     {
-        Policy.Rego.RegoPolicy policy;
+        Policy.Rego.IPolicyModule policy;
         try
         {
             policy = warm.LoadProfileModule(state, profile.Module);

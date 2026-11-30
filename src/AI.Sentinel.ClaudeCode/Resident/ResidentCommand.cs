@@ -19,9 +19,9 @@ internal static class ResidentCommand
 
     /// <summary>Runs the process until it exits; the exit code is 0 when it ended on its own or another instance runs, and 1 when
     /// it could not listen or is not turned on.</summary>
-    public static async Task<int> RunAsync(IReadOnlyList<IRegoCompiler> compilers, TextWriter stderr)
+    public static async Task<int> RunAsync(IPolicyEngine engine, TextWriter stderr)
     {
-        ArgumentNullException.ThrowIfNull(compilers);
+        ArgumentNullException.ThrowIfNull(engine);
         ArgumentNullException.ThrowIfNull(stderr);
         // First of all, so the process is out of the group of the hook before it can be killed with it. Best effort: a process that
         // is a group leader already, or a platform without setsid, goes on as it is.
@@ -46,7 +46,7 @@ internal static class ResidentCommand
             ? ServerApprovals.ApprovalServerClients.NewHttpClient(tokens, signIn.ServerUrl)
             : null;
         var approvals = serverHttp is null ? null : new ServerApprovals.ApprovalServerClient(serverHttp);
-        var exit = await ResidentHost.RunAsync(settings, compilers, CancellationToken.None, listening: null, tokens, server, approvals, forwarder).ConfigureAwait(false);
+        var exit = await ResidentHost.RunAsync(settings, engine, CancellationToken.None, listening: null, tokens, server, approvals, forwarder).ConfigureAwait(false);
         return exit == ResidentExit.Failed ? 1 : 0;
     }
 }

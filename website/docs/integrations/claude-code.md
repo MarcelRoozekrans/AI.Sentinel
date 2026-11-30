@@ -242,7 +242,7 @@ Platforms:
 
 - **Compiler.** The OpaDotNet interop compiler has a native library for linux-x64 and win-x64 only. On macOS, ARM and in a container that has no such library, the compiler is the `opa` binary, which has to be on the `PATH`; without it the first call after a policy change blocks with the reason that says so. A machine can also use a cache that was filled on another machine of the same platform and Wasmtime version.
 - **Wasmtime.** Its native library has builds for linux-x64, linux-arm64, osx-x64, osx-arm64, win-x64 and win-arm64, and none for musl. On Alpine, `SENTINEL_HOOK_POLICY_DIR` blocks every `PreToolUse` with a reason that names the platform, so leave it unset there.
-- **Size.** The hook packages carry the Wasmtime library, about 30 MB, and on linux-x64 and win-x64 the compiler library, about 24 MB.
+- **Size.** The hook packages carry the Wasmtime library, about 30 MB, and on linux-x64 and win-x64 the compiler library, about 24 MB. Both come with the `AI.Sentinel.Policy.Rego` package, which only the hook CLIs reference: the `AI.Sentinel.ClaudeCode` library, the server package and `sentinel-mcp` carry neither.
 
 ## Resident local process
 

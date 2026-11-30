@@ -33,7 +33,7 @@ public static class PolicyFolderExtensions
         services.AddOptions<PolicyFolderOptions>().Configure(configure);
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<IReadOnlyList<IRegoCompiler>>(sp =>
-            [new OpaBinaryCompiler(sp.GetRequiredService<IOptions<PolicyFolderOptions>>().Value.OpaPath is { Length: > 0 } path ? path : FindOpa(Environment.GetEnvironmentVariable("PATH")), ChildProcessRegoCompiler.DefaultTimeout)]);
+            [new OpaBinaryCompiler(sp.GetRequiredService<IOptions<PolicyFolderOptions>>().Value.OpaPath is { Length: > 0 } path ? path : FindOpa(Environment.GetEnvironmentVariable("PATH")), IRegoCompiler.DefaultTimeout)]);
         services.TryAddSingleton(sp =>
         {
             var o = sp.GetRequiredService<IOptions<PolicyFolderOptions>>().Value;

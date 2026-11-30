@@ -1,5 +1,6 @@
 using AI.Sentinel.ClaudeCode.Cli;
 using AI.Sentinel.ClaudeCode.Policy;
+using AI.Sentinel.Policy.Rego;
 using AI.Sentinel.Profiles;
 using AI.Sentinel.Tests.Helpers;
 using Xunit;
@@ -35,7 +36,7 @@ public class FailModeCliTests : IDisposable
         var stdout = new StringWriter();
         var stderr = new StringWriter();
         var exit = await AI.Sentinel.ClaudeCode.Cli.Program.RunAsync(
-            ["pre-tool-use"], new StringReader(json), stdout, stderr, new ExactMatchEmbeddingGenerator(), reviewer: null, policyCompilers: null,
+            ["pre-tool-use"], new StringReader(json), stdout, stderr, new ExactMatchEmbeddingGenerator(), reviewer: null, RegoPolicyEngine.Default(),
             residentStart: null, failMode: failMode);
         return (exit, stdout.ToString(), stderr.ToString());
     }
@@ -105,10 +106,10 @@ public class FailModeCliTests : IDisposable
         var view = $$$"""{"sessionId":"fm","toolName":"view","toolArgs":{"path":"{{{InRepository()}}}"}}""";
 
         await CopilotProgram.RunAsync(
-            ["pre-tool-use"], new StringReader(bash), shell, shellErr, new ExactMatchEmbeddingGenerator(), reviewer: null, policyCompilers: null,
+            ["pre-tool-use"], new StringReader(bash), shell, shellErr, new ExactMatchEmbeddingGenerator(), reviewer: null, RegoPolicyEngine.Default(),
             residentStart: null, failMode: FailModeContext.NotSignedIn);
         var allowed = await CopilotProgram.RunAsync(
-            ["pre-tool-use"], new StringReader(view), read, readErr, new ExactMatchEmbeddingGenerator(), reviewer: null, policyCompilers: null,
+            ["pre-tool-use"], new StringReader(view), read, readErr, new ExactMatchEmbeddingGenerator(), reviewer: null, RegoPolicyEngine.Default(),
             residentStart: null, failMode: FailModeContext.NotSignedIn);
 
         Assert.Contains("\"decision\":\"Block\"", shell.ToString() + shellErr.ToString(), StringComparison.Ordinal);

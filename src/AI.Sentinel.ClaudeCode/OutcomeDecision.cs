@@ -27,6 +27,9 @@ internal sealed record OutcomeDecision(
     /// <summary>The decision was made by the server, when neither the resident process nor the hook could evaluate the module.</summary>
     public const string Server = "server";
 
+    /// <summary>The source an outcome of the other checks, the detectors, the approval rules and the placeholder guard, is named by.</summary>
+    public const string ChecksSource = "sentinel-checks";
+
     /// <summary>The strictest of <paramref name="decisions"/>. When several share the strictest outcome their sources are
     /// joined, in order and without repeats, and their reasons are joined with a semicolon. The policy version and place
     /// are those of the first of them.</summary>
