@@ -9,8 +9,8 @@ namespace AI.Sentinel.Policy.Rego;
 /// <summary>
 /// The Rego files of one folder, compiled to one WebAssembly module and loaded into Wasmtime. The module is cached under the
 /// hash of its sources, so a process that finds it loads native code and does not compile. A missing or damaged cache entry
-/// is rebuilt: the first call after a policy change compiles, in a child process, and the others do not. When nothing can be
-/// loaded this throws, and the caller blocks. It never answers <c>defer</c> for a policy it could not run.
+/// is rebuilt: the first call after a policy change compiles, in a child process, and the others do not. A rebuilt entry that cannot
+/// be written back is not cached, and the compiled module is used anyway. When nothing can be loaded this throws, and the caller blocks. It never answers <c>defer</c> for a policy it could not run.
 /// </summary>
 internal sealed class RegoPolicy : IPolicyModule
 {
@@ -94,12 +94,27 @@ internal sealed class RegoPolicy : IPolicyModule
         if (wasm is null)
         {
             wasm = Compile(sources, compilers);
-            PolicyCache.Write(wasmPath, wasm);
+            TryCache(wasmPath, wasm);
         }
 
         var native = WasmEngine.Precompile(wasm);
-        PolicyCache.Write(nativePath, native);
+        TryCache(nativePath, native);
         return WasmEvaluator.FromNative(native);
+    }
+
+    // The cache only saves the next process a compile, so a write that fails does not stop this one: the module it compiled decides.
+    // An entry that was rejected and cannot be replaced, for example one another account left read-only (#712), must not keep every
+    // later load from working; each of them compiles again instead.
+    private static void TryCache(string path, byte[] payload)
+    {
+        try
+        {
+            PolicyCache.Write(path, payload);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // Not cached; the next load compiles.
+        }
     }
 
     // Native code from another Wasmtime version or other engine settings does not load: the entry is rebuilt, not trusted.

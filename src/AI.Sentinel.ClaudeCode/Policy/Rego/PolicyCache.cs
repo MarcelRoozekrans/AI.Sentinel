@@ -18,6 +18,9 @@ namespace AI.Sentinel.ClaudeCode.Policy.Rego;
 /// directory that already exists and is open to others is not trusted: its entries could have been written by them. It is left
 /// alone and a private sibling is used instead, where the policy is compiled again. The entries are never deleted, because
 /// removing them in place would leave a window in which another hook could load one.
+/// <para>A private directory is not enough on Windows: one that was open while another account wrote an entry, and was made private
+/// later, passes its check, and the entry keeps that account as its owner or keeps an explicit grant for it (#712). Each entry is
+/// therefore checked too, on the handle its bytes are read from, see <see cref="IsTrustedEntry"/>.</para>
 /// </remarks>
 internal static class PolicyCache
 {
@@ -119,13 +122,26 @@ internal static class PolicyCache
     [SupportedOSPlatform("windows")]
     private static bool IsPrivateWindows(string dir)
     {
-        var user = WindowsIdentity.GetCurrent().User ?? throw new InvalidOperationException("the current Windows user has no SID");
         var security = new DirectoryInfo(dir).GetAccessControl();
-        var owner = security.GetOwner(typeof(SecurityIdentifier)) as SecurityIdentifier;
-        var rules = security.GetAccessRules(true, true, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>()
-            .Select(rule => new AccessRule(rule.AccessControlType == AccessControlType.Allow, (rule.IdentityReference as SecurityIdentifier)?.Value));
-        return IsPrivate(owner?.Value, user.Value, rules);
+        return IsPrivate(SidOf(security.GetOwner(typeof(SecurityIdentifier))), SidOf(WindowsIdentity.GetCurrent().User), RulesOf(security));
     }
+
+    [SupportedOSPlatform("windows")]
+    private static bool IsTrustedEntryWindows(FileStream entry)
+    {
+        var security = entry.GetAccessControl();
+        return IsTrustedEntry(SidOf(security.GetOwner(typeof(SecurityIdentifier))), SidOf(WindowsIdentity.GetCurrent().User), RulesOf(security));
+    }
+
+    /// <summary>The SID of an identity, or <see langword="null"/> when there is none or it is not a SID: a descriptor without an owner,
+    /// or a token without a user. The checks read a missing SID as not trusted.</summary>
+    [SupportedOSPlatform("windows")]
+    internal static string? SidOf(IdentityReference? identity) => (identity as SecurityIdentifier)?.Value;
+
+    [SupportedOSPlatform("windows")]
+    private static IEnumerable<AccessRule> RulesOf(FileSystemSecurity security) =>
+        security.GetAccessRules(true, true, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>()
+            .Select(rule => new AccessRule(rule.AccessControlType == AccessControlType.Allow, SidOf(rule.IdentityReference)));
 
     // Full control for the user alone, inherited by what is created inside, and nothing inherited from the parent.
     [SupportedOSPlatform("windows")]
@@ -148,16 +164,30 @@ internal static class PolicyCache
     private const string AdministratorsSid = "S-1-5-32-544";
 
     /// <summary>Whether a Windows ACL is private to <paramref name="userSid"/>: owned by the user, and no one but the user,
-    /// the system and the administrators is allowed anything. A deny rule never opens a directory.</summary>
-    internal static bool IsPrivate(string? ownerSid, string userSid, IEnumerable<AccessRule> rules)
+    /// the system and the administrators is allowed anything. A deny rule never opens a directory. Without a user SID nothing is private.</summary>
+    internal static bool IsPrivate(string? ownerSid, string? userSid, IEnumerable<AccessRule> rules)
     {
         ArgumentNullException.ThrowIfNull(rules);
-        return string.Equals(ownerSid, userSid, StringComparison.OrdinalIgnoreCase)
-            && rules.All(rule => !rule.Allows || rule.Sid is null
-                || string.Equals(rule.Sid, userSid, StringComparison.OrdinalIgnoreCase)
-                || string.Equals(rule.Sid, LocalSystemSid, StringComparison.OrdinalIgnoreCase)
-                || string.Equals(rule.Sid, AdministratorsSid, StringComparison.OrdinalIgnoreCase));
+        return userSid is not null && string.Equals(ownerSid, userSid, StringComparison.OrdinalIgnoreCase) && AllowsOnlyTrusted(rules, userSid);
     }
+
+    /// <summary>Whether a Windows cache entry can be trusted: owned by the user, the system or the administrators, and no one else is
+    /// allowed anything, as <see cref="IsPrivate(string?, string?, IEnumerable{AccessRule})"/> asks of the directory. The owner may be
+    /// the system or the administrators because a file an elevated process creates is owned by the administrators by default, and both
+    /// are trusted by the access rules already; another account can only make itself the owner.</summary>
+    internal static bool IsTrustedEntry(string? ownerSid, string? userSid, IEnumerable<AccessRule> rules)
+    {
+        ArgumentNullException.ThrowIfNull(rules);
+        return userSid is not null && ownerSid is not null && IsTrusted(ownerSid, userSid) && AllowsOnlyTrusted(rules, userSid);
+    }
+
+    private static bool AllowsOnlyTrusted(IEnumerable<AccessRule> rules, string userSid) =>
+        rules.All(rule => !rule.Allows || rule.Sid is null || IsTrusted(rule.Sid, userSid));
+
+    private static bool IsTrusted(string sid, string userSid) =>
+        string.Equals(sid, userSid, StringComparison.OrdinalIgnoreCase)
+        || string.Equals(sid, LocalSystemSid, StringComparison.OrdinalIgnoreCase)
+        || string.Equals(sid, AdministratorsSid, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Writes <paramref name="payload"/> with its digest in front, whole, under a temporary name first.</summary>
     public static void Write(string path, byte[] payload)
@@ -178,24 +208,41 @@ internal static class PolicyCache
         }
     }
 
-    /// <summary>The payload of the file, or <see langword="null"/> when the file is missing or does not match its digest.</summary>
-    public static byte[]? TryRead(string path) => ReadFile(path) is { } bytes ? Verify(bytes) : null;
+    /// <summary>The payload of the file, or <see langword="null"/> when the file is missing, is not trusted or does not match its digest.
+    /// An entry that is not trusted reads as absent, so the caller builds it again and <see cref="Write"/> replaces it with one made in
+    /// the private directory.</summary>
+    public static byte[]? TryRead(string path) => Read(path, untrustedIsAbsent: true) is { } bytes ? Verify(bytes) : null;
 
     /// <summary>The bytes of the file, or <see langword="null"/> when the file is missing. Any other failure to read it throws, so a
     /// caller can tell a file that is not there from one it cannot read.</summary>
-    public static byte[]? ReadFile(string path)
+    /// <exception cref="UnauthorizedAccessException">On Windows, the file is owned by or open to another account, see
+    /// <see cref="IsTrustedEntry"/>.</exception>
+    public static byte[]? ReadFile(string path) => Read(path, untrustedIsAbsent: false);
+
+    private static byte[]? Read(string path, bool untrustedIsAbsent)
     {
+        FileStream stream;
         try
         {
-            return File.ReadAllBytes(path);
+            // Shared for reading only, as File.ReadAllBytes: the open fails while anyone holds the file open for writing, and no one can
+            // open it for writing until it is closed, so the descriptor checked and the bytes read belong to the same file.
+            stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
         }
-        catch (FileNotFoundException)
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
         {
             return null;
         }
-        catch (DirectoryNotFoundException)
+
+        using (stream)
         {
-            return null;
+            if (OperatingSystem.IsWindows() && !IsTrustedEntryWindows(stream))
+            {
+                return untrustedIsAbsent ? null : throw new UnauthorizedAccessException($"the file '{path}' is owned by or open to another account");
+            }
+
+            using var bytes = new MemoryStream();
+            stream.CopyTo(bytes);
+            return bytes.ToArray();
         }
     }
 

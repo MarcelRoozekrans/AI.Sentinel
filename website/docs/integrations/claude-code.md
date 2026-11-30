@@ -159,7 +159,7 @@ Set the env vars in your shell profile or directly in `settings.json`:
 | Variable | Default | Values |
 |---|---|---|
 | `SENTINEL_HOOK_POLICY_DIR` | unset | A folder of `.rego` files in `package sentinel`. A subfolder is one bundle, and a file at the top is a bundle of its own. All files compile into one module |
-| `SENTINEL_HOOK_POLICY_CACHE_DIR` | `ai-sentinel/policy-cache` under the user's local application data | Where the compiled policy is kept. Per user, and owner-only on Unix |
+| `SENTINEL_HOOK_POLICY_CACHE_DIR` | `ai-sentinel/policy-cache` under the user's local application data | Where the compiled policy is kept. Per user, owner-only on Unix and a protected ACL on Windows. A directory that is open to others is not used: the cache goes to a `.private` sibling. On Windows an entry owned by or open to another account is not loaded but compiled again and replaced |
 
 A bundle adds reasons to four sets, and the host combines them, strictest first:
 

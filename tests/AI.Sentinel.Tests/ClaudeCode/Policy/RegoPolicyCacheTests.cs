@@ -119,6 +119,38 @@ public class RegoPolicyCacheTests : IDisposable
         Assert.Equal(2, _compiles);
     }
 
+    // A cache entry that cannot be replaced, such as a rejected entry another account left read-only (#712), must not stop the
+    // policy from loading: the module compiled in memory decides, and the next load compiles again. A directory without write
+    // permission stands in for it here; root writes anyway, so the test needs a normal user.
+    [Fact]
+    public void A_cache_that_cannot_be_written_still_loads_the_policy_compiled_in_memory()
+    {
+        if (OperatingSystem.IsWindows() || string.Equals(Environment.UserName, "root", StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        Assert.Equal(_cache, PolicyCache.Prepare(_cache));
+        File.SetUnixFileMode(_cache, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        try
+        {
+            using (var first = Load(new ChildProcessCompiler()))
+            {
+                Assert.Equal("no rm", Decide(first).Reason);
+            }
+
+            using var second = Load(new ChildProcessCompiler());
+
+            Assert.Equal("no rm", Decide(second).Reason);
+            Assert.Equal(2, _compiles);
+            Assert.Empty(Directory.GetFiles(_cache));
+        }
+        finally
+        {
+            File.SetUnixFileMode(_cache, OwnerOnly);
+        }
+    }
+
     [Fact]
     public void A_damaged_cache_and_no_compiler_blocks_instead_of_loading_what_failed_its_digest()
     {
