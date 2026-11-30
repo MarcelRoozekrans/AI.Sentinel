@@ -96,7 +96,7 @@ public sealed class EventCursorBindingTests : IDisposable
     private void RepairTheCursor()
     {
         Directory.Delete(CursorPath);
-        File.WriteAllBytes(CursorPath, _kept!);
+        PolicyCache.Write(CursorPath, PolicyCache.Verify(_kept!)!);
     }
 
     [Fact]

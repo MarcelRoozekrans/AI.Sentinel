@@ -9,7 +9,10 @@ namespace AI.Sentinel.Tests.ClaudeCode.Policy;
 /// was open while another account wrote an entry, and was made private later, passes the directory check, and the entry can keep a write
 /// grant for that account. On Windows the reader checks the owner and the access rules of the entry on the handle it reads from. An entry
 /// that fails reads as absent for <see cref="PolicyCache.TryRead"/>, so the policy is rebuilt over it, and throws for
-/// <see cref="PolicyCache.ReadFile"/>, so state that must fail closed blocks. The Windows tests run on the Windows CI leg.</summary>
+/// <see cref="PolicyCache.ReadFile"/>, so state that must fail closed blocks. The Windows tests run on the Windows CI leg.
+/// <para>On Unix (#753) an entry is trusted when its group and others cannot write it and the user owns it. .NET reads no owner uid, so
+/// setting the entry's own mode again on the read handle probes the owner: that fails unless the user owns the file or is root. The tests
+/// with an entry another account owns need root rights to plant it and run in their own Linux CI step.</para></summary>
 [Collection("NonParallel")]
 public class PolicyCacheEntryTests : IDisposable
 {
@@ -139,6 +142,107 @@ public class PolicyCacheEntryTests : IDisposable
 
         var e = Assert.Throws<UnauthorizedAccessException>(() => PolicyCache.ReadFile(path));
         Assert.Contains(path, e.Message, StringComparison.Ordinal);
+    }
+
+    private const UnixFileMode Private = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+    private const UnixFileMode Readable = Private | UnixFileMode.GroupRead | UnixFileMode.OtherRead;
+
+    [Theory]
+    [InlineData(Private)]
+    [InlineData(Readable)]
+    [InlineData(Readable | UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute)]
+    public void A_unix_entry_the_user_owns_that_no_one_else_can_write_is_trusted(UnixFileMode mode)
+    {
+        var probes = 0;
+
+        Assert.True(PolicyCache.IsTrustedEntry(mode, () => probes++));
+        Assert.Equal(1, probes);
+    }
+
+    [Theory]
+    [InlineData(Readable | UnixFileMode.GroupWrite)]
+    [InlineData(Readable | UnixFileMode.OtherWrite)]
+    [InlineData(Private | UnixFileMode.GroupWrite | UnixFileMode.OtherWrite)]
+    public void A_unix_entry_its_group_or_others_can_write_is_not_trusted_whoever_owns_it(UnixFileMode mode)
+    {
+        Assert.False(PolicyCache.IsTrustedEntry(mode, () => { }));
+    }
+
+    [Fact]
+    public void A_unix_entry_whose_ownership_probe_is_refused_is_owned_by_another_account_and_not_trusted()
+    {
+        Assert.False(PolicyCache.IsTrustedEntry(Readable, () => throw new UnauthorizedAccessException("EPERM")));
+    }
+
+    [Fact]
+    public void Any_other_failure_of_the_ownership_probe_is_thrown_not_read_as_an_answer()
+    {
+        var e = Assert.Throws<IOException>(() => PolicyCache.IsTrustedEntry(Readable, () => throw new IOException("read-only file system")));
+        Assert.Equal("read-only file system", e.Message);
+    }
+
+    [Fact]
+    public void A_unix_entry_is_written_readable_and_writable_by_the_user_alone_whatever_the_umask()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var path = Path.Combine(PolicyCache.Prepare(_cache), "entry.cwasm");
+        PolicyCache.Write(path, [1, 2, 3]);
+
+        Assert.Equal(Private, File.GetUnixFileMode(path) & ~UnixFileMode.UserExecute);
+    }
+
+    [Fact]
+    public void A_unix_entry_its_group_can_write_reads_as_absent_throws_for_a_reader_that_must_fail_closed_and_is_replaced_by_the_next_write()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var path = Path.Combine(PolicyCache.Prepare(_cache), "nodes.json");
+        PolicyCache.Write(path, [1, 2, 3]);
+        File.SetUnixFileMode(path, Readable | UnixFileMode.GroupWrite);
+
+        Assert.Null(PolicyCache.TryRead(path));
+        var e = Assert.Throws<UnauthorizedAccessException>(() => PolicyCache.ReadFile(path));
+        Assert.Contains(path, e.Message, StringComparison.Ordinal);
+
+        PolicyCache.Write(path, [7, 8, 9]);
+
+        Assert.Equal([7, 8, 9], PolicyCache.TryRead(path));
+    }
+
+    // Runs in the Linux CI step that sets RegoPolicyTestSupport.OtherAccountVariable; elsewhere it does nothing. A readable entry is
+    // caught by the ownership probe, an owner-only one already by the open.
+    [Theory]
+    [InlineData(Readable)]
+    [InlineData(Private)]
+    public void An_entry_owned_by_another_unix_account_reads_as_absent_throws_for_a_reader_that_must_fail_closed_and_is_replaced(UnixFileMode mode)
+    {
+        var path = Path.Combine(PolicyCache.Prepare(_cache), "planted.cwasm");
+        PolicyCache.Write(path, [1, 2, 3]);
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        File.SetUnixFileMode(path, mode);
+        if (!RegoPolicyTestSupport.TryGiveToAnotherAccount(path))
+        {
+            return;
+        }
+
+        Assert.Null(PolicyCache.TryRead(path));
+        var e = Assert.Throws<UnauthorizedAccessException>(() => PolicyCache.ReadFile(path));
+        Assert.Contains(path, e.Message, StringComparison.Ordinal);
+
+        PolicyCache.Write(path, [7, 8, 9]);
+
+        Assert.Equal([7, 8, 9], PolicyCache.TryRead(path));
     }
 
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
