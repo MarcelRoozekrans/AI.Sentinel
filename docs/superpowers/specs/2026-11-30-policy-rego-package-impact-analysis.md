@@ -38,16 +38,15 @@ those call sites need a seam, or ClaudeCode keeps Wasmtime.
   path can run without one (fail closed by construction).
 - **New project `src/AI.Sentinel.Policy.Rego`** (namespace `AI.Sentinel.Policy.Rego`, references ClaudeCode, carries Wasmtime and
   OpaDotNet.Compilation.Interop): `RegoPolicy : IPolicyModule`, `RegoPolicyEngine : IPolicyEngine` (holds the compilers;
-  `ForHook()` = child-process interop compiler then opa), `WasmEngine`, `WasmEvaluator`, `HostBuiltins`, `InteropRegoCompiler`,
-  `PolicyCompileCommand`, `LocalPolicy`.
-- **Stays in ClaudeCode** (namespace unchanged): `RegoDecision`, `PolicyBundleException`, `PolicyCache`, `IRegoCompiler`,
-  `OpaBinaryCompiler`, `ChildProcessRegoCompiler` (its `ForThisHook()` overload that asks the interop compiler moves into the engine),
-  `PolicySources`, `PolicyFile`, `RegoCompileException`, `SourceFolder`, `TempFolder`, `OutsideBuiltins` + `capabilities.json`,
+  `ForHook()` = child-process interop compiler then opa, `Default()` = opa only), `WasmEngine`, `WasmEvaluator`, `HostBuiltins`,
+  `InteropRegoCompiler`, `PolicyCompileCommand`, `ChildProcessRegoCompiler` (the child-process protocol is hook-only), `LocalPolicy`.
+- **Stays in ClaudeCode** (namespace unchanged): `RegoDecision`, `PolicyBundleException`, `PolicyCache`, `IRegoCompiler` (now holds
+  the compile timeout `DefaultTimeout`, which was on `ChildProcessRegoCompiler`), `OpaBinaryCompiler`, `PolicySources`, `PolicyFile`, `RegoCompileException`, `SourceFolder`, `TempFolder`, `OutsideBuiltins` + `capabilities.json`,
   `HostRules`.
 - **Server**: `AI.Sentinel.AspNetCore` compiles uploaded modules with the opa binary only (`OpaBinaryCompiler`); it never evaluates. It
   keeps referencing ClaudeCode and does not reference the new package, so it loses Wasmtime and OpaDotNet. That satisfies "only from
   ... the server's policy-folder part": the server needs none of the moved types.
-- `LocalPolicy.ChecksSource` (used by `HookPipelineRunner`, `FailModeGate`, `ResidentSession`) moves to `OutcomeDecision.Checks`,
+- `LocalPolicy.ChecksSource` (used by `HookPipelineRunner`, `FailModeGate`, `ResidentSession`) moves to `OutcomeDecision.ChecksSource`,
   next to `InProcess` / `Resident` / `Server`, because ClaudeCode cannot see a type in the new assembly.
 
 ## Dependency Graph
@@ -75,11 +74,11 @@ digraph g {
 | 2 | src/AI.Sentinel.ClaudeCode/AssemblyAttributes.cs | Breaking | IVT for AI.Sentinel.Policy.Rego | move | Trivial |
 | 3 | Policy/Rego/RegoPolicy.cs, WasmEngine.cs, WasmEvaluator.cs, HostBuiltins.cs, InteropRegoCompiler.cs, PolicyCompileCommand.cs | Breaking | git mv to new project, namespace AI.Sentinel.Policy.Rego; RegoPolicy implements IPolicyModule | move | Moderate |
 | 4 | Policy/LocalPolicy.cs | Breaking | git mv; takes IPolicyEngine; ChecksSource → OutcomeDecision | move | Moderate |
-| 5 | Policy/Rego/ChildProcessRegoCompiler.cs | Breaking | remove parameterless ForThisHook (asks InteropRegoCompiler) | move | Trivial |
+| 5 | Policy/Rego/ChildProcessRegoCompiler.cs | Breaking | git mv with PolicyCompileCommand; DefaultTimeout to IRegoCompiler | move | Trivial |
 | 6 | new Policy/IPolicyEngine.cs, IPolicyModule.cs (ClaudeCode) | Breaking | new seam | seam | Trivial |
 | 7 | Resident/ResidentService.cs, ResidentHost.cs, ResidentCommand.cs, ProfileDecider.cs, ProfileRefresher.cs, InProcessPolicyEvaluator.cs | Breaking | RegoPolicy → IPolicyModule, compilers → IPolicyEngine | seam | Moderate |
 | 8 | Policy/Repository/CachedNodePolicies.cs, HookProfiles.cs | Breaking | compilers → IPolicyEngine | seam | Trivial |
-| 9 | HookPipelineRunner.cs, Policy/FailModeGate.cs, Resident/ResidentSession.cs | Breaking | LocalPolicy.ChecksSource → OutcomeDecision.Checks | move | Trivial |
+| 9 | HookPipelineRunner.cs, Policy/FailModeGate.cs, Resident/ResidentSession.cs | Breaking | LocalPolicy.ChecksSource → OutcomeDecision.ChecksSource | move | Trivial |
 | 10 | src/AI.Sentinel.{ClaudeCode,Copilot,Codex}.Cli/Program.cs + csproj | Breaking | reference new project; pass RegoPolicyEngine.ForHook(); usings | move | Trivial |
 | 11 | src/AI.Sentinel.AspNetCore/PolicyFolder/* | Update Required | none in code (uses kept types); verify no reference to moved types | goal | Trivial |
 | 12 | new src/AI.Sentinel.Policy.Rego/AI.Sentinel.Policy.Rego.csproj + AssemblyAttributes.cs | Breaking | new package, IVT to tests and the 3 CLIs | move | Trivial |
@@ -110,7 +109,7 @@ digraph g {
 
 ### Group 2: seam inside ClaudeCode (ATOMIC)
 - add `IPolicyEngine` / `IPolicyModule`; `RegoPolicy : IPolicyModule`; `RegoPolicyEngine`; replace every compilers parameter; move
-  `ChecksSource` to `OutcomeDecision.Checks`; update CLIs and tests.
+  `ChecksSource` to `OutcomeDecision.ChecksSource`; update CLIs and tests.
 - **Checkpoint:** build, run ClaudeCode, Copilot, Codex and AspNetCore filters one at a time, commit.
 
 ### Group 3: the move (ATOMIC)

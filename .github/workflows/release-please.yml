@@ -142,6 +142,7 @@ jobs:
             src/AI.Sentinel.Detectors.Sdk/AI.Sentinel.Detectors.Sdk.csproj \
             src/AI.Sentinel.Mcp/AI.Sentinel.Mcp.csproj \
             src/AI.Sentinel.OpenTelemetry/AI.Sentinel.OpenTelemetry.csproj \
+            src/AI.Sentinel.Policy.Rego/AI.Sentinel.Policy.Rego.csproj \
             src/AI.Sentinel.Sqlite/AI.Sentinel.Sqlite.csproj; do
             dotnet pack "$proj" -c Release --no-build \
               -p:PackageVersion=$VERSION \
