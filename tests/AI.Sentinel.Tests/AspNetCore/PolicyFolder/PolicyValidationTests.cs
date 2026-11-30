@@ -310,6 +310,7 @@ public sealed class PolicyValidationTests
     [InlineData("{\"organisation\": \"acme\", \"version\": 1, \"nodes\": [{\"id\": \"acme\", \"kind\": \"organisation\", \"settings\": {\"severity_defaults\": {\"high\": \"explode\"}}}]}")]
     [InlineData("{\"organisation\": \"acme\", \"version\": 1, \"nodes\": [{\"id\": \"acme\", \"kind\": \"organisation\", \"settings\": {\"severity_defaults\": {\"severe\": \"block\"}}}]}")]
     [InlineData("{\"organisation\": \"acme\", \"version\": 1, \"nodes\": [{\"id\": \"acme\", \"kind\": \"organisation\", \"settings\": {\"severity_defaults\": {\"\": \"block\"}}}]}")]
+    [InlineData("{\"organisation\": \"acme\", \"version\": 1, \"nodes\": [{\"id\": \"acme\", \"kind\": \"organisation\", \"settings\": {\"severity_defaults\": {\"high\": null}}}]}")]
     public async Task A_node_configuration_that_does_not_hold_together_is_refused(string nodes)
     {
         using var f = new PolicyFolderFixture();

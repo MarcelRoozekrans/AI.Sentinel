@@ -44,11 +44,16 @@ internal sealed class SeverityActions
 
     /// <summary>Reads the <c>severity_defaults</c> of a signed profile. Unlike <see cref="Parse"/> an empty severity name is refused: only
     /// the host rules declare that placeholder, and a profile that carries one has an entry no hook can apply.</summary>
-    /// <exception cref="FormatException">A severity name is empty or not known, or an action name is not known.</exception>
+    /// <exception cref="FormatException">A severity name is empty or not known, or an action is missing or not known.</exception>
     public static SeverityActions ParseDefaults(IEnumerable<KeyValuePair<string, string>> entries)
     {
         ArgumentNullException.ThrowIfNull(entries);
         var list = entries.ToList();
+        if (list.Exists(e => e.Value is null))
+        {
+            throw new FormatException("a severity action is missing; use deny, ask, guidance, allow or defer");
+        }
+
         return list.Exists(e => e.Key.Length == 0)
             ? throw new FormatException("a severity name is empty; use critical, high, medium or low")
             : Parse(list);
