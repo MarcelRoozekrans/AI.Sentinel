@@ -3,9 +3,11 @@ using System.Globalization;
 namespace AI.Sentinel.ClaudeCode.Resident;
 
 /// <summary>
-/// The settings of the resident local process (#658). It is off by default: with <see cref="EnableVariable"/> unset no process
-/// is started and a hook behaves as it did before. Setting <c>SENTINEL_HOOK_POLICY_DIR</c> does not turn it on, so a user of the
-/// local policy keeps today's behaviour until they opt in.
+/// The settings of the resident local process (#658). It is off by default: with <see cref="EnableVariable"/> unset and no server
+/// configured no process is started and a hook behaves as it did before. Setting <c>SENTINEL_HOOK_POLICY_DIR</c> does not turn it on,
+/// so a user of the local policy keeps today's behaviour until they opt in. A server setting does turn it on (#737): the resident
+/// process is what fetches the signed profiles and the node map, holds the pauses and forwards the events, so a server without it
+/// would deny every call for a missing node map.
 /// </summary>
 /// <param name="StateDirectory">The per-user folder that holds the socket, the lock, the pause state and the profile cache.</param>
 /// <param name="IdleTimeout">How long the process waits without a request before it exits.</param>
@@ -27,11 +29,12 @@ internal sealed record ResidentSettings(string StateDirectory, TimeSpan IdleTime
     /// <summary>A hook waits this long for the answer, so the whole decision stays within the 50 ms of ADR-007.</summary>
     public static readonly TimeSpan DefaultBudget = TimeSpan.FromMilliseconds(15);
 
-    /// <summary>The settings, or <see langword="null"/> when the resident process is not turned on.</summary>
+    /// <summary>The settings, or <see langword="null"/> when the resident process is not on: <see cref="EnableVariable"/> turns it on,
+    /// and so does a server setting unless the variable turns it off.</summary>
     public static ResidentSettings? FromEnvironment(IReadOnlyDictionary<string, string?> env)
     {
         ArgumentNullException.ThrowIfNull(env);
-        if (HookConfig.ParseSwitch(env, EnableVariable) != true)
+        if ((HookConfig.ParseSwitch(env, EnableVariable) ?? ServerConfigured(env)) != true)
         {
             return null;
         }
@@ -45,6 +48,23 @@ internal sealed record ResidentSettings(string StateDirectory, TimeSpan IdleTime
 
         return new ResidentSettings(DefaultDirectory(env), DefaultIdleTimeout, budget);
     }
+
+    /// <summary>True when <see cref="EnableVariable"/> turns the resident process off while a server is configured. That cannot work:
+    /// nothing would fetch the profiles or the node map, so a hook refuses it with a message that names the variable (#737).</summary>
+    public static bool OffNextToServer(IReadOnlyDictionary<string, string?> env)
+    {
+        ArgumentNullException.ThrowIfNull(env);
+        return HookConfig.ParseSwitch(env, EnableVariable) == false && ServerConfigured(env);
+    }
+
+    /// <summary>The message a hook gives when <see cref="OffNextToServer"/> holds.</summary>
+    public static string OffNextToServerMessage =>
+        $"{EnableVariable} is off while an AI.Sentinel server is configured. The resident process fetches the policy profiles and the "
+        + $"node map from the server, so without it no call can be decided. Remove {EnableVariable}, or remove the server settings.";
+
+    // A server is set, or sign-in settings are set that cannot be used, as HookProfiles reads it: a typo must not turn the process off.
+    private static bool ServerConfigured(IReadOnlyDictionary<string, string?> env) =>
+        SignIn.SignInSettings.FromEnvironment(env, out var problem) is not null || problem is not null;
 
     /// <summary>The settings whether or not the resident process is turned on: the sign-in command keeps the pinned server keys in the
     /// state folder either way.</summary>
