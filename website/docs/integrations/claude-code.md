@@ -202,7 +202,7 @@ guidance contains "prefer the gh CLI over the GitHub MCP server" if {
 
 ### Outcomes per severity
 
-A policy can also set the outcome of a finding by severity, in place of or next to the `SENTINEL_HOOK_ON_*` variables. It adds entries to the set `severity_actions`, each with a `severity` and an `outcome`: severity `critical`, `high`, `medium` or `low` with `deny`, `ask`, `guidance`, `allow` or `defer`:
+A policy can also set the outcome of a finding by severity, in place of or next to the `SENTINEL_HOOK_ON_*` variables, on the same events: `UserPromptSubmit`, `PreToolUse` and `PostToolUse`. It adds entries to the set `severity_actions`, each with a `severity` and an `outcome`: severity `critical`, `high`, `medium` or `low` with `deny`, `ask`, `guidance`, `allow` or `defer`:
 
 ```rego
 package sentinel
@@ -240,7 +240,7 @@ The cache directory is per user and owner-only on Unix. Every cached file starts
 
 ### When the policy cannot be used
 
-A folder that does not exist, holds no `.rego` file, does not compile, or uses a refused builtin blocks `PreToolUse` with exit 2 and `Sentinel internal error: policy '<folder>' could not be evaluated: <message>`, and an `AUTHZ-DENY` entry with the code `internal_error`. So does a policy that fails while it runs, a compiler process that crashes, times out or writes no valid module, and a machine with neither a compiler nor a cached module for the current policy. Nothing falls back to allowing the call. Other events do not read the policy.
+A folder that does not exist, holds no `.rego` file, does not compile, or uses a refused builtin blocks `PreToolUse` with exit 2 and `Sentinel internal error: policy '<folder>' could not be evaluated: <message>`, and an `AUTHZ-DENY` entry with the code `internal_error`. So does a policy that fails while it runs, a compiler process that crashes, times out or writes no valid module, and a machine with neither a compiler nor a cached module for the current policy. Nothing falls back to allowing the call. The other events read the policy too, for its `severity_actions`: there a folder that cannot be loaded writes `Failed to load the policy '<folder>': <message>` to stderr and exits 1, as a broken approval config does.
 
 Platforms:
 

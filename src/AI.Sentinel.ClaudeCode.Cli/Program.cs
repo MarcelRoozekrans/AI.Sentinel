@@ -142,7 +142,7 @@ public static class Program
             return 1;
         }
 
-        // A local Rego policy (SENTINEL_HOOK_POLICY_DIR) judges a PreToolUse; one that cannot be loaded blocks the call.
+        // A local Rego policy (SENTINEL_HOOK_POLICY_DIR) judges a PreToolUse and sets severity outcomes on every event (#735).
         var (policy, resident, callFailMode, blocked) = await OpenPolicyAsync(args, evt, input, hookEnv, policyEngine, residentStart, failMode, config, audit, auditProblems, stderr).ConfigureAwait(false);
         if (blocked is { } blockedExit) return blockedExit;
         using var policyScope = policy;
@@ -153,7 +153,7 @@ public static class Program
         {
             (output, semanticWarning) = await EvaluateAsync(
                 evt, input, WithFindingSink(config, policy), hookEnv, approvalConfig, audit, approvalWarnings, stderr, embeddingGenerator, reviewer, resident).ConfigureAwait(false);
-            output = DecideWithPolicy(policy, resident, evt == HookEvent.PreToolUse ? callFailMode : null, output, input);
+            output = DecideWithPolicy(evt, policy, resident, callFailMode, output, input);
         }
         catch (Exception ex) when (evt == HookEvent.PreToolUse)
         {
@@ -438,24 +438,27 @@ public static class Program
             return (policy, resident, callFailMode, null);
         }
 
+        if (evt != HookEvent.PreToolUse)
+        {
+            // As a broken approval config: the error is reported with exit 1, which the CLI does not treat as a block.
+            await stderr.WriteAsync($"Failed to load the policy '{folder}': {error.Message}\n").ConfigureAwait(false);
+            return (null, resident, callFailMode, 1);
+        }
+
         var exit = await BlockOnInternalErrorAsync(
             args, input.ToolName, input.SessionId, HookInternalError.PolicyReason(folder!, error),
             audit, auditProblems, config.Verbose, stderr).ConfigureAwait(false);
         return (null, resident, callFailMode, exit);
     }
 
-    /// <summary>Loads the policy folder when the event is PreToolUse and <c>SENTINEL_HOOK_POLICY_DIR</c> is set; all null
-    /// otherwise. A failure of any kind, an unreadable folder, a policy that does not compile or use a refused builtin, or a
+    /// <summary>Loads the policy folder when <c>SENTINEL_HOOK_POLICY_DIR</c> is set, and the server's profiles when a server is
+    /// configured; all null otherwise. A failure of any kind, an unreadable folder, a policy that does not compile or use a refused builtin, or a
     /// platform without the Wasmtime library, is returned rather than thrown, so the caller blocks.</summary>
     private static (LocalPolicy? Policy, FailModeContext? FailMode, string? Folder, Exception? Error) TryLoadPolicy(
         HookEvent evt, IReadOnlyDictionary<string, string?> env, IPolicyEngine engine, ResidentSession? resident, FailModeContext? failMode)
     {
-        if (evt != HookEvent.PreToolUse)
-        {
-            return (null, failMode, null, null);
-        }
-
-        // Without a policy folder a cached node map still gives the repository its policy (#656); with neither, nothing is loaded.
+        // Loaded on every event, so the severity_actions of the policy apply wherever the SENTINEL_HOOK_ON_* variables do (#735); only
+        // a tool call is decided by its rules. Without a policy folder a cached node map still gives the repository its policy (#656); with neither, nothing is loaded.
         var folder = LocalPolicy.FolderFrom(env);
         try
         {
@@ -475,10 +478,17 @@ public static class Program
     }
 
     /// <summary>The decision of <paramref name="policy"/> combined with <paramref name="output"/>, the strictest winning, and then the
-    /// pause state of the resident process (#658) applied; <paramref name="output"/> as it is when neither is on.</summary>
+    /// pause state of the resident process (#658) applied; <paramref name="output"/> as it is when neither is on, and on any event but a
+    /// tool call.</summary>
     private static HookOutput DecideWithPolicy(
-        LocalPolicy? policy, ResidentSession? resident, FailModeContext? failMode, HookOutput output, HookInput input)
+        HookEvent evt, LocalPolicy? policy, ResidentSession? resident, FailModeContext? failMode, HookOutput output, HookInput input)
     {
+        // The policy is loaded on every event for its severity outcomes (#735), and decides only a tool call.
+        if (evt != HookEvent.PreToolUse)
+        {
+            return output;
+        }
+
         var decided = policy is null
             ? output
             : policy.Decide(
