@@ -301,7 +301,7 @@ internal static class ProxyCommand
         }
 
         await stderr.WriteLineAsync(
-            $"sentinel-mcp: the approval config '{path}' uses backend 'http', which only sentinel-hook supports").ConfigureAwait(false);
+            $"sentinel-mcp: the approval config '{path}' uses backend 'http', which sentinel-mcp does not support: the hook CLIs reach the approval server through their resident process").ConfigureAwait(false);
         return true;
     }
 
