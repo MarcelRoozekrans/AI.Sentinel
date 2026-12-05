@@ -6,11 +6,19 @@ namespace AI.Sentinel.ClaudeCode.SignIn;
 /// </summary>
 internal static class ServerEndpoints
 {
-    /// <summary>The server address with a trailing slash, so a relative path added to it keeps the address's own path.</summary>
+    /// <summary>The server address with a trailing slash on its path, so a relative path added to it keeps the address's own path.
+    /// The slash goes on the path, never after a query or a fragment.</summary>
     public static Uri BaseAddress(Uri server)
     {
         ArgumentNullException.ThrowIfNull(server);
-        return server.AbsoluteUri.EndsWith('/') ? server : new Uri(server.AbsoluteUri + "/");
+        if (server.AbsolutePath.EndsWith('/'))
+        {
+            return server;
+        }
+
+        var builder = new UriBuilder(server);
+        builder.Path += "/";
+        return builder.Uri;
     }
 
     /// <summary>The endpoint at <paramref name="path"/> under <paramref name="server"/>; a leading slash on the path does not make it

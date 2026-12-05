@@ -93,9 +93,17 @@ public sealed class ProfileRefreshTests : IAsyncDisposable
         using var proxy = new PrefixProxy("/sentinel/", _server);
         using var http = new HttpClient(proxy, disposeHandler: false);
         _ = StartLink(Timing(), http, new Uri("http://localhost/sentinel/"));
-
-        await WaitForAsync(() => Shell() is "deny", "the first profile behind the prefix");
-        await WaitForAsync(() => _server.Connections > 0, "the event stream behind the prefix");
+        try
+        {
+            await WaitForAsync(() => Shell() is "deny", "the first profile behind the prefix");
+            await WaitForAsync(() => _server.Connections > 0, "the event stream behind the prefix");
+        }
+        finally
+        {
+            // The link stops before the client and the proxy it sends through are disposed.
+            await _stop.CancelAsync();
+            await _run!.WaitAsync(TimeSpan.FromSeconds(30), Ct);
+        }
 
         Assert.Empty(proxy.Refused);
         Assert.Contains("/sentinel/ai-sentinel/policy/node-map", proxy.Paths, StringComparer.Ordinal);

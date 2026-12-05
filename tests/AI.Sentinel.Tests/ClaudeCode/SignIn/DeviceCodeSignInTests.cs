@@ -120,6 +120,18 @@ public partial class DeviceCodeSignInTests : IDisposable
         Assert.Equal(outcome.Keys.ToBase64(), read.Value.Keys.ToBase64());
     }
 
+    [Theory]
+    [InlineData("https://host/sentinel", "https://host/sentinel/ai-sentinel/policy/node-map")]
+    [InlineData("https://host/sentinel/", "https://host/sentinel/ai-sentinel/policy/node-map")]
+    [InlineData("https://host/sentinel?tenant=x", "https://host/sentinel/ai-sentinel/policy/node-map")]
+    [InlineData("https://host/sentinel#top", "https://host/sentinel/ai-sentinel/policy/node-map")]
+    [InlineData("https://host", "https://host/ai-sentinel/policy/node-map")]
+    public void Issue738_an_endpoint_is_resolved_under_the_path_of_the_server_address_whatever_follows_it(string server, string expected)
+    {
+        Assert.Equal(new Uri(expected), ServerEndpoints.Resolve(new Uri(server), "/ai-sentinel/policy/node-map"));
+        Assert.EndsWith("/", ServerEndpoints.BaseAddress(new Uri(server)).AbsolutePath, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Issue738_a_server_address_with_a_path_asks_for_the_keys_under_that_path()
     {
