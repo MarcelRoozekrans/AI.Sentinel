@@ -90,6 +90,24 @@ public sealed class EventForwardingFailureTests : IDisposable
         Assert.Equal("acme", _server.Batches[0].GetProperty("organisation").GetString());
     }
 
+    [Theory]
+    [InlineData("https://sentinel.example.com/sentinel")]
+    [InlineData("https://sentinel.example.com/sentinel/")]
+    public async Task Issue738_a_server_address_with_a_path_posts_to_the_ingest_endpoint_under_that_path(string server)
+    {
+        var env = Env(_db);
+        env["SENTINEL_HOOK_SERVER_URL"] = server;
+        var settings = ResidentSettings.FromEnvironment(env)!;
+        ResidentState.Open(settings).WritePinnedKeys("acme", PinnedProfileKeys.Create([ProfileSigningKey.Generate().PublicKey]));
+        await AppendAsync("first");
+        using var recording = new RecordingHandler(_server);
+
+        var forwarder = EventForwarding.Open(env, settings, SignedIn(), recording, TextWriter.Null);
+        _ = await forwarder!.ForwardAsync(CancellationToken.None);
+
+        Assert.Equal(new Uri("https://sentinel.example.com/sentinel/ai-sentinel/events/ingest"), recording.Uri);
+    }
+
     [Fact]
     public void With_the_local_audit_off_there_is_nothing_to_forward_and_no_forwarder()
     {
