@@ -446,6 +446,25 @@ public static class Program
         }
     }
 
+    /// <summary>Registers the approval store of <paramref name="backendKind"/>. None and in-memory register nothing here:
+    /// <c>AddAISentinel</c> adds the in-memory store when a binding carries an approval spec.</summary>
+    private static void AddApprovalStore(ServiceCollection services, ApprovalBackendKind backendKind, ApprovalConfig? approvalConfig)
+    {
+        switch (backendKind)
+        {
+            case ApprovalBackendKind.Sqlite:
+                services.AddSentinelSqliteApprovalStore(o => o.DatabasePath = approvalConfig!.DatabasePath!);
+                break;
+            case ApprovalBackendKind.EntraPim:
+                services.AddSentinelEntraPimApprovalStore(o => o.TenantId = approvalConfig!.TenantId!);
+                break;
+            case ApprovalBackendKind.Http:
+                // The approval server is reached only through the resident process (#662), which this hook does not use yet (#733).
+                // Failing here keeps a rule that needs approval from being served by an in-memory store that nobody can decide on (#732).
+                throw new InvalidOperationException("approval backend 'http' is not supported by sentinel-codex-hook yet");
+        }
+    }
+
     /// <summary>
     /// Builds the DI provider with optional approval bindings. Backend stores must be registered
     /// BEFORE <c>AddAISentinel</c>: when bindings carry an <see cref="ApprovalSpec"/> and no
@@ -473,17 +492,7 @@ public static class Program
             ? ApprovalBackendKind.None
             : ApprovalBackendSelector.GetBackend(approvalConfig);
 
-        switch (backendKind)
-        {
-            case ApprovalBackendKind.Sqlite:
-                services.AddSentinelSqliteApprovalStore(o => o.DatabasePath = approvalConfig!.DatabasePath!);
-                break;
-            case ApprovalBackendKind.EntraPim:
-                services.AddSentinelEntraPimApprovalStore(o => o.TenantId = approvalConfig!.TenantId!);
-                break;
-                // None / InMemory: AddAISentinel auto-registers InMemoryApprovalStore when bindings
-                // carry an ApprovalSpec.
-        }
+        AddApprovalStore(services, backendKind, approvalConfig);
 
         // No logging stack here, so the notifier's warnings, such as a failed POST, go to a sink the caller reports
         // under the same rule as audit problems: they must stay off the stderr that carries a block reason.
