@@ -48,12 +48,24 @@ internal sealed class CachedNodePolicies(
 
     private RegoDecision? Decide(string repository, string inputJson)
     {
-        if (Verification(repository) is not { IsAccepted: true, Profile: { } profile })
+        var verification = Verification(repository);
+        if (verification is { IsAccepted: true, Profile: { } profile })
         {
-            return null;
+            return Evaluate(repository, profile, inputJson);
         }
 
-        return resident?.Evaluate(repository, ProfileDecider.ModuleHashOf(profile.Module), inputJson)
-            ?? ProfileDecider.Evaluate(state, profile, inputJson, cacheDirectory, engine);
+        // The organisation floor wins over the fail mode (ADR-108, an amendment to ADR-237, #740): the deny rules of an expired
+        // organisation profile whose signature checked out still deny. Nothing else of it is used, so it never allows or loosens, and
+        // the fail mode decides what those rules leave undecided. A node's expired bundle, or a profile that fails its check, decides nothing.
+        if (string.Equals(repository, OrganisationRepository, StringComparison.Ordinal) && verification is { ExpiredProfile: { } expired })
+        {
+            return Evaluate(repository, expired, inputJson) is { Outcome: DecisionOutcome.Deny } denied ? denied with { SeverityActions = null } : null;
+        }
+
+        return null;
     }
+
+    private RegoDecision? Evaluate(string repository, PolicyProfile profile, string inputJson) =>
+        resident?.Evaluate(repository, ProfileDecider.ModuleHashOf(profile.Module), inputJson)
+            ?? ProfileDecider.Evaluate(state, profile, inputJson, cacheDirectory, engine);
 }
