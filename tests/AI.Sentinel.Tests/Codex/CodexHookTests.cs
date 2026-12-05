@@ -319,7 +319,7 @@ public class CodexHookTests : IDisposable
     [Fact]
     public async Task An_unknown_event_prints_the_usage_and_exits_one()
     {
-        var (exit, stdout, stderr) = await RunAsync("session-start", "{}");
+        var (exit, stdout, stderr) = await RunAsync("permission-request", "{}");
 
         Assert.Equal(1, exit);
         Assert.Empty(stdout);
