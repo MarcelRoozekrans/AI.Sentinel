@@ -37,10 +37,12 @@ public sealed class ProfileRefreshTests : IAsyncDisposable
         TimeSpan.FromMilliseconds(30), TimeSpan.FromMilliseconds(100), TimeSpan.FromSeconds(10),
         TimeSpan.FromMilliseconds(30), TimeSpan.FromMilliseconds(100), minGap ?? TimeSpan.FromMilliseconds(200), TimeSpan.FromDays(1));
 
-    private ProfileRefresher StartLink(ServerLinkTiming timing)
+    private ProfileRefresher StartLink(ServerLinkTiming timing) => StartLink(timing, _http, Server);
+
+    private ProfileRefresher StartLink(ServerLinkTiming timing, HttpClient http, Uri server)
     {
-        var refresher = new ProfileRefresher(_state, _http, Server, _service, timing, TimeProvider.System, _log.Enqueue);
-        var link = new ServerLink(_http, Server, new PauseBoard(_state), refresher, timing, TimeProvider.System, _log.Enqueue);
+        var refresher = new ProfileRefresher(_state, http, server, _service, timing, TimeProvider.System, _log.Enqueue);
+        var link = new ServerLink(http, server, new PauseBoard(_state), refresher, timing, TimeProvider.System, _log.Enqueue);
         _run = Task.Run(() => link.RunAsync(_stop.Token), Ct);
         return refresher;
     }
@@ -82,6 +84,23 @@ public sealed class ProfileRefreshTests : IAsyncDisposable
         _service.Dispose();
         _stop.Dispose();
         ResidentTestSupport.Delete(_dir);
+    }
+
+    [Fact]
+    public async Task Issue738_a_server_address_with_a_path_keeps_that_path_for_the_stream_the_node_map_and_the_profile()
+    {
+        _server.Repositories.Add(FakePolicyServer.Widgets);
+        using var proxy = new PrefixProxy("/sentinel/", _server);
+        using var http = new HttpClient(proxy, disposeHandler: false);
+        _ = StartLink(Timing(), http, new Uri("http://localhost/sentinel/"));
+
+        await WaitForAsync(() => Shell() is "deny", "the first profile behind the prefix");
+        await WaitForAsync(() => _server.Connections > 0, "the event stream behind the prefix");
+
+        Assert.Empty(proxy.Refused);
+        Assert.Contains("/sentinel/ai-sentinel/policy/node-map", proxy.Paths, StringComparer.Ordinal);
+        Assert.Contains("/sentinel/ai-sentinel/policy/profile", proxy.Paths, StringComparer.Ordinal);
+        Assert.Contains("/sentinel/ai-sentinel/sessions/events", proxy.Paths, StringComparer.Ordinal);
     }
 
     [Fact]
@@ -391,5 +410,26 @@ public sealed class ProfileRefreshTests : IAsyncDisposable
 
         await WaitForAsync(() => Shell() is "deny", "the fetched profile");
         Assert.Equal(2, refresher.HeldVersionOf("*"));
+    }
+
+    /// <summary>A reverse proxy that serves the server under a path prefix only: a request outside the prefix gets 404 (#738).</summary>
+    private sealed class PrefixProxy(string prefix, HttpMessageHandler inner) : DelegatingHandler(inner)
+    {
+        public System.Collections.Concurrent.ConcurrentQueue<string> Paths { get; } = new();
+
+        public System.Collections.Concurrent.ConcurrentQueue<string> Refused { get; } = new();
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            Paths.Enqueue(path);
+            if (!path.StartsWith(prefix, StringComparison.Ordinal))
+            {
+                Refused.Enqueue(path);
+                return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.NotFound));
+            }
+
+            return base.SendAsync(request, cancellationToken);
+        }
     }
 }

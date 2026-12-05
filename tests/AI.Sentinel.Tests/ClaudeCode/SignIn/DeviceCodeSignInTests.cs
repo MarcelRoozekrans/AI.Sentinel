@@ -121,6 +121,17 @@ public partial class DeviceCodeSignInTests : IDisposable
     }
 
     [Fact]
+    public async Task Issue738_a_server_address_with_a_path_asks_for_the_keys_under_that_path()
+    {
+        var settings = _settings with { ServerUrl = new Uri(FakeOidcServer.Server + "/sentinel/") };
+        var signIn = new DeviceCodeSignIn(new OidcDeviceClient(Http(), settings, _time, Delay), Http(), settings);
+
+        _ = await Assert.ThrowsAsync<SignInException>(() => signIn.RunAsync(_ => { }, TestContext.Current.CancellationToken));
+
+        Assert.Contains("GET " + FakeOidcServer.Server + "/sentinel/.well-known/ai-sentinel/profile-keys", _server.Requests, StringComparer.Ordinal);
+    }
+
+    [Fact]
     public async Task A_server_that_names_no_usable_key_fails_the_sign_in()
     {
         _server.ServerKeys.Add("not-a-key");
