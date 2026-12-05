@@ -14,7 +14,7 @@ internal static class ApprovalServerClients
         ArgumentNullException.ThrowIfNull(tokens);
         ArgumentNullException.ThrowIfNull(server);
         // A base address that ends in a slash keeps a path of the server, such as a reverse proxy prefix, when a relative path is added.
-        var baseAddress = server.AbsoluteUri.EndsWith('/') ? server : new Uri(server.AbsoluteUri + "/");
+        var baseAddress = ServerEndpoints.BaseAddress(server);
         return new HttpClient(new BearerTokenHandler(tokens, new SocketsHttpHandler { AllowAutoRedirect = false }, server)) { BaseAddress = baseAddress, Timeout = CallTimeout };
     }
 }
