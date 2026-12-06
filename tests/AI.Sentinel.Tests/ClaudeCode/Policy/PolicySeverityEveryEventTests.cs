@@ -139,6 +139,7 @@ public sealed class PolicySeverityEveryEventTests : IDisposable
     [Theory]
     [InlineData("claude", "user-prompt-submit", """{"session_id":"s","prompt":"hello"}""")]
     [InlineData("copilot", "user-prompt-submitted", """{"sessionId":"s","prompt":"hello"}""")]
+    [InlineData("codex", "user-prompt-submit", """{"session_id":"s","prompt":"hello"}""")]
     public async Task Issue735_a_severity_that_does_not_exist_is_reported_on_the_other_events(string cli, string evt, string json)
     {
         var unknown = RegoPolicyTestSupport.Folder(("org/severity.rego",
@@ -165,6 +166,7 @@ public sealed class PolicySeverityEveryEventTests : IDisposable
     [InlineData("claude", "user-prompt-submit", """{"session_id":"s","prompt":"hello"}""")]
     [InlineData("copilot", "user-prompt-submitted", """{"sessionId":"s","prompt":"hello"}""")]
     [InlineData("claude", "post-tool-use", """{"session_id":"s","tool_name":"Read","tool_input":{"file_path":"/a/n.txt"},"tool_response":{"content":"ok"}}""")]
+    [InlineData("codex", "user-prompt-submit", """{"session_id":"s","prompt":"hello"}""")]
     public async Task Issue735_a_severity_rule_that_fails_under_a_server_is_reported_on_the_other_events(string cli, string evt, string json)
     {
         var broken = RegoPolicyTestSupport.Folder(("org/severity.rego",
