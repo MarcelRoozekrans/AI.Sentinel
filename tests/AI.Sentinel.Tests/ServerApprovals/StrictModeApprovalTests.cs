@@ -63,6 +63,9 @@ public sealed class StrictModeApprovalTests : IDisposable
         Environment.SetEnvironmentVariable(ResidentSettings.EnableVariable, "on");
         Environment.SetEnvironmentVariable(ResidentSettings.DirectoryVariable, _state);
         Environment.SetEnvironmentVariable(HookAuditTestSupport.SqliteVar, "off");
+        Environment.SetEnvironmentVariable("SENTINEL_HOOK_SERVER_URL", "https://sentinel.example.com");
+        Environment.SetEnvironmentVariable("SENTINEL_HOOK_OIDC_ISSUER", "https://login.example.com");
+        Environment.SetEnvironmentVariable("SENTINEL_HOOK_OIDC_CLIENT_ID", "plugin");
         var channel = new RecordingChannel();
         await using var resident = new HostedResident(_state, approvals: channel);
         await resident.WaitUntilListeningAsync();
