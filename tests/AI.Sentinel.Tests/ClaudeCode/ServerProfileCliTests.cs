@@ -222,13 +222,10 @@ public class ServerProfileCliTests : IDisposable
     }
 
     [Theory]
-    [InlineData("claude", "organisation", ProfileFailModes.Closed, "deny")]
-    [InlineData("claude", "organisation", ProfileFailModes.Ask, "ask")]
     [InlineData("claude", "node", ProfileFailModes.Closed, "deny")]
     [InlineData("claude", "node", ProfileFailModes.Ask, "ask")]
-    [InlineData("copilot", "organisation", ProfileFailModes.Closed, "deny")]
     [InlineData("copilot", "node", ProfileFailModes.Closed, "deny")]
-    public async Task An_expired_profile_gives_the_fail_mode_it_carries(string cli, string which, string failMode, string expected)
+    public async Task An_expired_node_profile_gives_the_fail_mode_it_carries(string cli, string which, string failMode, string expected)
     {
         SignedIn(failMode: failMode);
         Store(string.Equals(which, "organisation", StringComparison.Ordinal) ? CachedNodePolicies.OrganisationRepository : Alpha, string.Equals(which, "organisation", StringComparison.Ordinal) ? RegoPolicyTestSupport.Baseline : AlphaBundle,
@@ -238,6 +235,60 @@ public class ServerProfileCliTests : IDisposable
 
         Assert.Equal(expected, outcome);
         Assert.Contains("has expired", text, StringComparison.Ordinal);
+    }
+
+    // #740, ADR-108 over ADR-237: the organisation floor wins over the fail mode. An expired organisation profile whose signature checks
+    // out still denies what its rules deny, also when the fail mode asks; the fail mode decides only what those rules leave undecided.
+    [Theory]
+    [InlineData("claude", ProfileFailModes.Closed, "deny")]
+    [InlineData("claude", ProfileFailModes.Ask, "ask")]
+    [InlineData("copilot", ProfileFailModes.Closed, "deny")]
+    [InlineData("copilot", ProfileFailModes.Ask, "deny")]
+    public async Task Issue740_an_expired_organisation_profile_still_denies_what_its_rules_deny_and_the_fail_mode_decides_the_rest(
+        string cli, string failMode, string undecided)
+    {
+        SignedIn(failMode: failMode);
+        Store(CachedNodePolicies.OrganisationRepository, RegoPolicyTestSupport.Baseline, failMode, DateTimeOffset.UtcNow - TimeSpan.FromDays(30));
+
+        var (denied, deniedText) = await RunAsync(cli, _beta, "rm -rf build");
+        var (other, otherText) = await RunAsync(cli, _beta, "ls");
+
+        Assert.Equal("deny", denied);
+        Assert.Contains("recursive delete", deniedText, StringComparison.Ordinal);
+        Assert.Equal(undecided, other);
+        Assert.Contains("has expired", otherText, StringComparison.Ordinal);
+        Assert.Contains("the fail mode is " + (string.Equals(failMode, ProfileFailModes.Ask, StringComparison.Ordinal) ? "ask" : "closed"), otherText, StringComparison.Ordinal);
+        Assert.DoesNotContain("recursive delete", otherText, StringComparison.Ordinal);
+    }
+
+    // #740: an expired profile's rules never allow or loosen: a rule that allows is not used once the profile has expired.
+    [Theory]
+    [MemberData(nameof(Clis))]
+    public async Task Issue740_an_expired_organisation_profile_never_allows(string cli)
+    {
+        const string allowsAll = "package sentinel\nimport rego.v1\nallow contains \"everything\" if input.kind == \"shell\"\n";
+        SignedIn(organisationModule: allowsAll, failMode: ProfileFailModes.Closed);
+        Store(CachedNodePolicies.OrganisationRepository, allowsAll, ProfileFailModes.Closed, DateTimeOffset.UtcNow - TimeSpan.FromDays(30));
+
+        var (outcome, text) = await RunAsync(cli, _beta, "ls");
+
+        Assert.Equal("deny", outcome);
+        Assert.Contains("has expired", text, StringComparison.Ordinal);
+    }
+
+    // #740: a profile that fails its signature check stays unusable, its deny rules included.
+    [Theory]
+    [MemberData(nameof(Clis))]
+    public async Task Issue740_an_organisation_profile_signed_by_an_unpinned_key_stays_unusable(string cli)
+    {
+        SignedIn(failMode: ProfileFailModes.Ask);
+        _state.WritePinnedKeys(Organisation, PinnedProfileKeys.Create([ProfileSigningKey.Generate().PublicKey]));
+
+        var (outcome, text) = await RunAsync(cli, _beta, "rm -rf build");
+
+        Assert.Equal("deny", outcome);
+        Assert.DoesNotContain("recursive delete", text, StringComparison.Ordinal);
+        Assert.Contains("cannot be used", text, StringComparison.Ordinal);
     }
 
     [Theory]

@@ -1,6 +1,7 @@
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text.Json;
+using AI.Sentinel.ClaudeCode.SignIn;
 
 namespace AI.Sentinel.ClaudeCode.Resident;
 
@@ -78,7 +79,7 @@ internal sealed class ServerLink(
 
     private async Task ConsumeAsync(CancellationToken ct)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(server, SessionEventNames.StreamPath));
+        using var request = new HttpRequestMessage(HttpMethod.Get, ServerEndpoints.Resolve(server, SessionEventNames.StreamPath));
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
         using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();

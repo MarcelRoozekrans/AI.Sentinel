@@ -188,7 +188,7 @@ The plugin needs the address of the server and of the provider. Set these where 
 | `SENTINEL_HOOK_OIDC_ISSUER` | The identity provider. Its `/.well-known/openid-configuration` must name a device authorization endpoint and a token endpoint, both https |
 | `SENTINEL_HOOK_OIDC_CLIENT_ID` | The public client of step 4 |
 | `SENTINEL_HOOK_OIDC_SCOPE` | Optional. Defaults to `openid offline_access` |
-| `SENTINEL_HOOK_RESIDENT` | `on`. The process that holds the tokens, the pause state and the profiles needs it |
+| `SENTINEL_HOOK_RESIDENT` | Leave unset or `on`: the server settings turn on the process that holds the tokens, the pause state and the profiles. `off` denies every call |
 
 Then sign in once per PC:
 
@@ -250,4 +250,4 @@ The log is in memory in this version, so export it on a schedule, keep the files
 - [ ] The policy folder is a git-sync link of a protected branch, with `nodes.json` at its root.
 - [ ] The provider has a public device-code client, and the access token carries `sub`, the audience and `groups`.
 - [ ] `nodes.json` binds an administrator group and the team lead groups.
-- [ ] Each PC has the three server and provider variables, `SENTINEL_HOOK_RESIDENT=on`, and has run `--sign-in`.
+- [ ] Each PC has the three server and provider variables, does not set `SENTINEL_HOOK_RESIDENT=off`, and has run `--sign-in`.
