@@ -19,7 +19,7 @@ public sealed class ServerResidentCliTests : IDisposable
     private static readonly string[] Variables =
     [
         SignInSettings.ServerVariable, SignInSettings.IssuerVariable, SignInSettings.ClientIdVariable, ResidentSettings.DirectoryVariable,
-        ResidentSettings.EnableVariable, "SENTINEL_HOOK_POLICY_DIR", HookAuditTestSupport.SqliteVar,
+        ResidentSettings.EnableVariable, "SENTINEL_HOOK_POLICY_DIR", HookAuditTestSupport.SqliteVar, "SENTINEL_APPROVAL_CONFIG",
     ];
 
     private readonly Dictionary<string, string?> _saved = Variables.ToDictionary(v => v, Environment.GetEnvironmentVariable, StringComparer.Ordinal);
