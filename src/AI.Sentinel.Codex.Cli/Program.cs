@@ -647,7 +647,7 @@ public static class Program
                 // approval is denied as unreachable. The tool input is redacted before it leaves the PC.
                 services.AddSingleton<IApprovalStore>(sp => new HttpApprovalStore(
                     approvalChannel, args => ApprovalArgsRedaction.Redact(sp, args),
-                    RepositoryUrl.Normalize(GitRemote.UrlOf(Directory.GetCurrentDirectory())) ?? string.Empty));
+                    RepositoryUrl.Normalize(GitRemote.UrlOf(Directory.GetCurrentDirectory())) ?? string.Empty, hookCommand: "sentinel-codex-hook"));
                 break;
                 // None / InMemory: AddAISentinel auto-registers InMemoryApprovalStore when bindings
                 // carry an ApprovalSpec.

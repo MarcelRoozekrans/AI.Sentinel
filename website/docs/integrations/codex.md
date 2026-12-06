@@ -50,7 +50,7 @@ Add to `~/.codex/hooks.json`, or `.codex/hooks.json` in a trusted project:
 }
 ```
 
-The `SessionStart` entry is only needed with a server: it tells the developer when the repository is in strict repository mode, as on the [Claude Code page](./claude-code#which-policy-applies). Without a server it prints nothing.
+The `SessionStart` entry tells the developer when the repository is in strict repository mode, as on the [Claude Code page](./claude-code#which-policy-applies): when the resident process's state folder holds a cached node map, strict mode is on, and no node owns the repository. It reads only the cached map, so it works offline. Without a cached map, which only a server fills, it prints nothing.
 
 The same hooks can be declared inline under `[[hooks.PreToolUse]]` in `config.toml`; use one format per layer. Omit `matcher` so every tool is scanned. `timeout` is in seconds. Keep the `PreToolUse` timeout above 30 s plus the review timeout and scan time, for the reason given on the [Copilot page](./copilot#wire-it-into-copilot): a hook that is cut off by the host does not block.
 
@@ -64,7 +64,7 @@ The same hooks can be declared inline under `[[hooks.PreToolUse]]` in `config.to
 | `UserPromptSubmit` | `user-prompt-submit` | yes | The prompt text |
 | `PostToolUse` | `post-tool-use` | yes | The tool call and `tool_response` |
 | `PermissionRequest` | none | no | Codex runs it only when it is about to ask for approval. Not needed: `PreToolUse` sees every call |
-| `SessionStart` | `session-start` | with a server | Nothing is scanned. It tells the developer when no node owns the repository, with `systemMessage` and `additionalContext` |
+| `SessionStart` | `session-start` | with a cached node map | Nothing is scanned. In strict mode it tells the developer when no node owns the repository, with `systemMessage` and `additionalContext` |
 | `SessionEnd`, `SubagentStart`, `SubagentStop`, `Stop`, `Interrupt`, `PreCompact`, `PostCompact`, `PreModelRequest`, `PostModelRequest` | none | no | Not tool calls or prompts |
 
 An unknown verb prints the usage and exits 1.
