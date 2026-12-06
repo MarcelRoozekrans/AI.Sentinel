@@ -30,11 +30,13 @@ internal sealed record ResidentSettings(string StateDirectory, TimeSpan IdleTime
     public static readonly TimeSpan DefaultBudget = TimeSpan.FromMilliseconds(15);
 
     /// <summary>The settings, or <see langword="null"/> when the resident process is not on: <see cref="EnableVariable"/> turns it on,
-    /// and so does a server setting unless the variable turns it off.</summary>
+    /// and so do usable server and sign-in settings unless the variable turns it off. Settings that cannot be used do not: a process
+    /// started with them would hold no token for its whole life, and its lock would keep a working one from starting once they are
+    /// fixed. The hook denies meanwhile, as not signed in.</summary>
     public static ResidentSettings? FromEnvironment(IReadOnlyDictionary<string, string?> env)
     {
         ArgumentNullException.ThrowIfNull(env);
-        if ((HookConfig.ParseSwitch(env, EnableVariable) ?? ServerConfigured(env)) != true)
+        if ((HookConfig.ParseSwitch(env, EnableVariable) ?? SignInUsable(env)) != true)
         {
             return null;
         }
@@ -61,6 +63,10 @@ internal sealed record ResidentSettings(string StateDirectory, TimeSpan IdleTime
     public static string OffNextToServerMessage =>
         $"{EnableVariable} is off while an AI.Sentinel server is configured. The resident process fetches the policy profiles and the "
         + $"node map from the server, so without it no call can be decided. Remove {EnableVariable}, or remove the server settings.";
+
+    // The server, the issuer and the client are all set and usable, so a sign-in can reach the process it starts.
+    private static bool SignInUsable(IReadOnlyDictionary<string, string?> env) =>
+        SignIn.SignInSettings.FromEnvironment(env, out _) is not null;
 
     // A server is set, or sign-in settings are set that cannot be used, as HookProfiles reads it: a typo must not turn the process off.
     private static bool ServerConfigured(IReadOnlyDictionary<string, string?> env) =>

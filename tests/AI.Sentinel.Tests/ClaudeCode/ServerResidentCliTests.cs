@@ -91,6 +91,20 @@ public sealed class ServerResidentCliTests : IDisposable
         Assert.Equal(0, _starts);
     }
 
+    // A process started with sign-in settings that cannot be used would hold no token for its whole life, and its lock would keep a
+    // working one from starting once the settings are fixed. So only usable settings turn it on; the hook still denies meanwhile.
+    [Theory]
+    [MemberData(nameof(Clis))]
+    public async Task Issue737_incomplete_sign_in_settings_do_not_start_a_resident_process_that_could_never_sign_in(string cli)
+    {
+        Environment.SetEnvironmentVariable(SignInSettings.ServerVariable, "https://sentinel.example.com");
+
+        var (outcome, _) = await RunAsync(cli, "ls");
+
+        Assert.Equal("deny", outcome);
+        Assert.Equal(0, _starts);
+    }
+
     [Theory]
     [MemberData(nameof(Clis))]
     public async Task Without_a_server_the_resident_process_stays_off_as_before(string cli)
