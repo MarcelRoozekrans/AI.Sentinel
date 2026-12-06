@@ -456,9 +456,10 @@ public static class Program
             // The server's profiles judge the call next to the folder, and give the fail mode (#729). Without a server nothing changes.
             var profiles = HookProfiles.Open(env, Directory.GetCurrentDirectory(), resident, engine);
             failMode ??= profiles.FailMode;
-            return folder is null
-                ? (LocalPolicy.LoadRepositoryOnly(env, engine, profiles: profiles), failMode, LocalPolicy.RepositoryOnlyName, null)
-                : (LocalPolicy.Load(folder, env, engine, resident: resident, failMode: failMode, profiles: profiles), failMode, folder, null);
+            var policy = folder is null
+                ? LocalPolicy.LoadRepositoryOnly(env, engine, profiles: profiles)
+                : LocalPolicy.Load(folder, env, engine, resident: resident, failMode: failMode, profiles: profiles);
+            return (policy, failMode, folder ?? LocalPolicy.RepositoryOnlyName, OtherEventFailure(evt == CopilotHookEvent.PreToolUse, policy));
         }
 #pragma warning disable CA1031 // Every load failure is reported; on preToolUse it blocks the call.
         catch (Exception ex)
@@ -466,6 +467,19 @@ public static class Program
         {
             return (null, failMode, folder ?? LocalPolicy.RepositoryOnlyName, ex);
         }
+    }
+
+    /// <summary>On an event other than a tool call, a severity rule that failed while it was read, as an error the caller reports with
+    /// exit 1; on a tool call <c>LocalPolicy.Decide</c> denies by the name of the bundle instead (#735).</summary>
+    private static Exception? OtherEventFailure(bool toolCall, LocalPolicy? policy)
+    {
+        if (toolCall || policy?.SeverityFailure() is not { } problem)
+        {
+            return null;
+        }
+
+        policy.Dispose();
+        return new InvalidOperationException(problem);
     }
 
     /// <summary>The decision of <paramref name="policy"/> combined with <paramref name="output"/>, the strictest winning, and then the

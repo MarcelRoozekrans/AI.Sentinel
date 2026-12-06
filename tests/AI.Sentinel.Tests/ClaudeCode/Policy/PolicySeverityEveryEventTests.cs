@@ -20,7 +20,11 @@ public sealed class PolicySeverityEveryEventTests : IDisposable
 
     private const string HighDenies = "package sentinel\nimport rego.v1\nseverity_actions contains {\"severity\": \"high\", \"outcome\": \"deny\"}\n";
 
-    private static readonly string[] Variables = ["SENTINEL_HOOK_POLICY_DIR", "SENTINEL_HOOK_ON_HIGH", HookAuditTestSupport.SqliteVar];
+    private static readonly string[] Variables =
+    [
+        "SENTINEL_HOOK_POLICY_DIR", "SENTINEL_HOOK_ON_HIGH", HookAuditTestSupport.SqliteVar, "SENTINEL_HOOK_SERVER_URL",
+        "SENTINEL_HOOK_OIDC_ISSUER", "SENTINEL_HOOK_OIDC_CLIENT_ID", "SENTINEL_HOOK_RESIDENT_DIR",
+    ];
 
     private readonly Dictionary<string, string?> _saved = Variables.ToDictionary(v => v, Environment.GetEnvironmentVariable, StringComparer.Ordinal);
     private readonly string _folder = RegoPolicyTestSupport.Folder(("org/severity.rego", HighDenies));
@@ -83,11 +87,43 @@ public sealed class PolicySeverityEveryEventTests : IDisposable
         Assert.Equal(1, exit);
     }
 
+    // With a server configured a severity rule that fails is remembered for the tool call, which it denies by name; on the other
+    // events there is no tool call to deny, so it is reported with exit 1 instead of being skipped.
+    [Theory]
+    [InlineData("claude", "user-prompt-submit", """{"session_id":"s","prompt":"hello"}""")]
+    [InlineData("copilot", "user-prompt-submitted", """{"sessionId":"s","prompt":"hello"}""")]
+    [InlineData("claude", "post-tool-use", """{"session_id":"s","tool_name":"Read","tool_input":{"file_path":"/a/n.txt"},"tool_response":{"content":"ok"}}""")]
+    public async Task Issue735_a_severity_rule_that_fails_under_a_server_is_reported_on_the_other_events(string cli, string evt, string json)
+    {
+        var broken = RegoPolicyTestSupport.Folder(("org/severity.rego",
+            "package sentinel\nimport rego.v1\ndecision := {\"outcome\": \"allow\", \"reasons\": [\"mine\"]}\n"));
+        var state = AI.Sentinel.Tests.ClaudeCode.Resident.ResidentTestSupport.NewDir();
+        try
+        {
+            Environment.SetEnvironmentVariable("SENTINEL_HOOK_POLICY_DIR", broken);
+            Environment.SetEnvironmentVariable("SENTINEL_HOOK_SERVER_URL", "https://sentinel.example.com");
+            Environment.SetEnvironmentVariable("SENTINEL_HOOK_OIDC_ISSUER", "https://login.example.com");
+            Environment.SetEnvironmentVariable("SENTINEL_HOOK_OIDC_CLIENT_ID", "plugin");
+            Environment.SetEnvironmentVariable("SENTINEL_HOOK_RESIDENT_DIR", state);
+
+            var stderr = new StringWriter();
+            var (exit, _) = await RunAsync(cli, evt, json, stderr);
+
+            Assert.Equal(1, exit);
+            Assert.Contains("failed while its severity_actions were read", stderr.ToString(), StringComparison.Ordinal);
+        }
+        finally
+        {
+            RegoPolicyTestSupport.Delete(broken);
+            AI.Sentinel.Tests.ClaudeCode.Resident.ResidentTestSupport.Delete(state);
+        }
+    }
+
     // What the CLI acts on: the exit code and the decision on stdout; the reason text is left out, it names where the outcome came from.
-    private static async Task<(int Exit, string Decision)> RunAsync(string cli, string evt, string json)
+    private static async Task<(int Exit, string Decision)> RunAsync(string cli, string evt, string json, StringWriter? stderr = null)
     {
         var stdout = new StringWriter();
-        var stderr = new StringWriter();
+        stderr ??= new StringWriter();
         var engine = RegoPolicyTestSupport.Engine(new ChildProcessCompiler());
         var exit = string.Equals(cli, "claude", StringComparison.Ordinal)
             ? await ClaudeProgram.RunAsync([evt], new StringReader(json), stdout, stderr, new ExactMatchEmbeddingGenerator(), reviewer: null, engine, residentStart: _ => false)
