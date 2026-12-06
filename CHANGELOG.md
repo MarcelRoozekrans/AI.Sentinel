@@ -9,6 +9,19 @@ Subsequent entries are generated automatically by
 [release-please](https://github.com/googleapis/release-please) from
 [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [7.2.0](https://github.com/MarcelRoozekrans/AI.Sentinel/compare/v7.1.5...v7.2.0) (2026-12-06)
+
+
+### Features
+
+* **codex:** server features in sentinel-codex-hook ([90978c1](https://github.com/MarcelRoozekrans/AI.Sentinel/commit/90978c1335b4ab4f2927146645f4a1fc5e0800cf)), closes [#733](https://github.com/MarcelRoozekrans/AI.Sentinel/issues/733)
+
+
+### Bug Fixes
+
+* **codex:** refuse the http approval backend instead of using an in-memory store ([c43ca4d](https://github.com/MarcelRoozekrans/AI.Sentinel/commit/c43ca4dab267cd78a2fcc167b49c263371a24468)), closes [#732](https://github.com/MarcelRoozekrans/AI.Sentinel/issues/732)
+* **hooks:** a server setting turns the resident process on ([9c0cf32](https://github.com/MarcelRoozekrans/AI.Sentinel/commit/9c0cf32dd8bd8700fc8d6ba2cf0c93dc8d8d2466)), closes [#737](https://github.com/MarcelRoozekrans/AI.Sentinel/issues/737)
+
 ## [7.1.5](https://github.com/MarcelRoozekrans/AI.Sentinel/compare/v7.1.4...v7.1.5) (2026-12-06)
 
 
