@@ -11,6 +11,7 @@ using AI.Sentinel.Tests.Helpers;
 using AI.Sentinel.Tests.Profiles;
 using Xunit;
 using ClaudeProgram = AI.Sentinel.ClaudeCode.Cli.Program;
+using CodexProgram = AI.Sentinel.Codex.Cli.Program;
 using CopilotProgram = AI.Sentinel.Copilot.Cli.Program;
 
 namespace AI.Sentinel.Tests.ClaudeCode;
@@ -98,7 +99,7 @@ public class ServerProfileCliTests : IDisposable
         GC.SuppressFinalize(this);
     }
 
-    public static TheoryData<string> Clis => new() { "claude", "copilot" };
+    public static TheoryData<string> Clis => new() { "claude", "copilot", "codex" };
 
     private static ResidentSettings Settings(string directory) => new(directory, ResidentSettings.DefaultIdleTimeout, ResidentSettings.DefaultBudget);
 
@@ -171,6 +172,17 @@ public class ServerProfileCliTests : IDisposable
             return (outcome, text);
         }
 
+        if (string.Equals(cli, "codex", StringComparison.Ordinal))
+        {
+            // #733: Codex cannot ask from a hook, so an ask is a deny with instructions there, as in a headless run.
+            var json = $$$"""{"session_id":"sp","tool_name":"Bash","tool_input":{"command":"{{{command}}}"}}""";
+            var exit = await CodexProgram.RunAsync(
+                ["pre-tool-use"], new StringReader(json), stdout, stderr, new ExactMatchEmbeddingGenerator(), reviewer: null, engine,
+                residentStart: _ => false);
+            var text = stdout + "\n" + stderr;
+            return (exit == 2 ? "deny" : exit == 0 ? "allow" : $"exit {exit}", text);
+        }
+
         var copilot = $$$"""{"sessionId":"sp","toolName":"bash","toolArgs":{"command":"{{{command}}}"}}""";
         var code = await CopilotProgram.RunAsync(
             ["pre-tool-use"], new StringReader(copilot), stdout, stderr, new ExactMatchEmbeddingGenerator(), reviewer: null, engine,
@@ -225,6 +237,7 @@ public class ServerProfileCliTests : IDisposable
     [InlineData("claude", "node", ProfileFailModes.Closed, "deny")]
     [InlineData("claude", "node", ProfileFailModes.Ask, "ask")]
     [InlineData("copilot", "node", ProfileFailModes.Closed, "deny")]
+    [InlineData("codex", "node", ProfileFailModes.Ask, "deny")]
     public async Task An_expired_node_profile_gives_the_fail_mode_it_carries(string cli, string which, string failMode, string expected)
     {
         SignedIn(failMode: failMode);
@@ -244,6 +257,8 @@ public class ServerProfileCliTests : IDisposable
     [InlineData("claude", ProfileFailModes.Ask, "ask")]
     [InlineData("copilot", ProfileFailModes.Closed, "deny")]
     [InlineData("copilot", ProfileFailModes.Ask, "deny")]
+    [InlineData("codex", ProfileFailModes.Closed, "deny")]
+    [InlineData("codex", ProfileFailModes.Ask, "deny")]
     public async Task Issue740_an_expired_organisation_profile_still_denies_what_its_rules_deny_and_the_fail_mode_decides_the_rest(
         string cli, string failMode, string undecided)
     {

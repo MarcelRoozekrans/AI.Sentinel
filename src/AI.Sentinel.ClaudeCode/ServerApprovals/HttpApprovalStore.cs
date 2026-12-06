@@ -20,8 +20,10 @@ namespace AI.Sentinel.ClaudeCode.ServerApprovals;
 /// <param name="repository">The normalised git remote of the working directory, or empty outside git.</param>
 /// <param name="time">The clock of the wait.</param>
 /// <param name="pollInterval">How often <see cref="WaitForDecisionAsync"/> asks the server again.</param>
+/// <param name="hookCommand">The command of the hook that asks, which the sign-in denial tells the developer to run (#733).</param>
 internal sealed class HttpApprovalStore(
-    IApprovalChannel? channel, Func<JsonElement, JsonElement?> redact, string repository, TimeProvider? time = null, TimeSpan? pollInterval = null) : IApprovalStore
+    IApprovalChannel? channel, Func<JsonElement, JsonElement?> redact, string repository, TimeProvider? time = null, TimeSpan? pollInterval = null,
+    string hookCommand = "sentinel-hook") : IApprovalStore
 {
     /// <summary>Stands for a tool input that could not be redacted.</summary>
     internal const string WithheldInput = "[withheld by AI.Sentinel: the tool input could not be redacted]";
@@ -29,8 +31,9 @@ internal sealed class HttpApprovalStore(
     internal const string UnreachableReason =
         "The AI.Sentinel approval server is unreachable, so this call is denied. Try again when the server can be reached.";
 
-    internal const string SignInNeededReason =
-        "You are not signed in to the AI.Sentinel approval server, so this call is denied. Run sentinel-hook --sign-in and try again.";
+    /// <summary>The denial when the server needs a sign-in, naming the command of the hook that asked.</summary>
+    internal static string SignInNeededReason(string hookCommand = "sentinel-hook") =>
+        $"You are not signed in to the AI.Sentinel approval server, so this call is denied. Run {hookCommand} --sign-in and try again.";
 
     internal const string RefusedReason = "The AI.Sentinel approval server refused the approval request, so this call is denied.";
 
@@ -116,7 +119,7 @@ internal sealed class HttpApprovalStore(
             case ApprovalChannelStatus.Ok when reply.State is { } wire:
                 return FromWire(wire);
             case ApprovalChannelStatus.SignInNeeded:
-                return Denied(SignInNeededReason);
+                return Denied(SignInNeededReason(hookCommand));
             case ApprovalChannelStatus.Refused:
                 return Denied(RefusedReason);
             case ApprovalChannelStatus.NotFound:

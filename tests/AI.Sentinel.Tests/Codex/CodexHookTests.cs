@@ -295,7 +295,7 @@ public class CodexHookTests : IDisposable
     }
 
     [Fact]
-    public async Task Issue732_the_http_approval_backend_is_refused_instead_of_falling_back_to_an_in_memory_store()
+    public async Task Issue732_the_http_approval_backend_is_never_served_by_an_in_memory_store()
     {
         var config = Path.Combine(_work, "approvals.json");
         File.WriteAllText(config, """{ "backend": "http", "tools": { "Bash": { "role": "Ops" } } }""");
@@ -303,11 +303,11 @@ public class CodexHookTests : IDisposable
 
         var (exit, stdout, stderr) = await RunAsync("pre-tool-use", CleanPreToolUse);
 
-        // An in-memory store would hold the call for an approval nobody can give; the hook names the backend it cannot use instead.
+        // An in-memory store would hold the call as pending for an approval nobody can give. Since #733 the hook asks the server
+        // through the resident process, and without one the call is denied as unreachable.
         Assert.Equal(2, exit);
         Assert.Empty(stdout);
-        Assert.DoesNotContain("Approval required to invoke tool 'Bash'", stderr, StringComparison.Ordinal);
-        Assert.Contains("approval backend 'http'", stderr, StringComparison.Ordinal);
+        Assert.Contains("unreachable", stderr, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -335,7 +335,7 @@ public class CodexHookTests : IDisposable
     [Fact]
     public async Task An_unknown_event_prints_the_usage_and_exits_one()
     {
-        var (exit, stdout, stderr) = await RunAsync("session-start", "{}");
+        var (exit, stdout, stderr) = await RunAsync("permission-request", "{}");
 
         Assert.Equal(1, exit);
         Assert.Empty(stdout);

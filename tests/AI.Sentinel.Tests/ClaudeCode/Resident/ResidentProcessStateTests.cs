@@ -115,6 +115,24 @@ public class ResidentProcessStateTests : IDisposable
     }
 
     [Fact]
+    public async Task Issue733_a_paused_session_is_denied_by_the_codex_hook_with_nothing_but_the_state_folder()
+    {
+        State().WritePauses([new PausedSession("cx-9", "incident review", null)]);
+        using var env = new EnvironmentScope(
+            (ResidentSettings.EnableVariable, "on"), (ResidentSettings.DirectoryVariable, _dir), (LocalPolicy.FolderVariable, null),
+            (HookAuditTestSupport.SqliteVar, "off"));
+        var stderr = new StringWriter();
+
+        var exit = await AI.Sentinel.Codex.Cli.Program.RunAsync(
+            ["pre-tool-use"], new StringReader("""{"session_id":"cx-9","tool_name":"Read","tool_input":{"file_path":"/work/repo/a.cs"}}"""),
+            new StringWriter(), stderr, new ExactMatchEmbeddingGenerator(), reviewer: null, RegoPolicyEngine.Default(),
+            residentStart: _ => false);
+
+        Assert.Equal(2, exit);
+        Assert.Contains("incident review", stderr.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_file_is_written_whole_and_moved_so_a_reader_never_sees_half_of_it()
     {
         var state = State();

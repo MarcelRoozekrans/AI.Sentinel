@@ -57,7 +57,7 @@ public sealed class ServerResidentCliTests : IDisposable
         ResidentTestSupport.Delete(_stateRoot);
     }
 
-    public static TheoryData<string> Clis => new() { "claude", "copilot" };
+    public static TheoryData<string> Clis => new() { "claude", "copilot", "codex" };
 
     private static void ServerConfigured()
     {
@@ -125,6 +125,14 @@ public sealed class ServerResidentCliTests : IDisposable
         {
             _ = Interlocked.Increment(ref _starts);
             return false;
+        }
+
+        if (string.Equals(cli, "codex", StringComparison.Ordinal))
+        {
+            var json = $$$"""{"session_id":"sr","tool_name":"Bash","tool_input":{"command":"{{{command}}}"}}""";
+            var exit = await AI.Sentinel.Codex.Cli.Program.RunAsync(
+                ["pre-tool-use"], new StringReader(json), stdout, stderr, new ExactMatchEmbeddingGenerator(), reviewer: null, engine, residentStart: Start);
+            return (exit == 2 ? "deny" : exit == 0 ? "allow" : $"exit {exit}", stdout + "\n" + stderr);
         }
 
         if (string.Equals(cli, "claude", StringComparison.Ordinal))

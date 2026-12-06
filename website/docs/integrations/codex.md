@@ -5,7 +5,7 @@ title: Codex CLI
 
 # Codex CLI integration
 
-`AI.Sentinel.Codex.Cli` is a native hook adapter for the lifecycle hooks of OpenAI's Codex CLI. It does what [`sentinel-hook`](./claude-code) does for Claude Code: the same detectors, approval config, local audit, severity settings, local Rego policy, decision outcomes and fail-closed behaviour. Codex's hook payloads and output follow the Claude Code shape closely, so most of that page applies unchanged. This page lists what differs.
+`AI.Sentinel.Codex.Cli` is a native hook adapter for the lifecycle hooks of OpenAI's Codex CLI. It does what [`sentinel-hook`](./claude-code) does for Claude Code: the same detectors, approval config, local audit, severity settings, local Rego policy, decision outcomes and fail-closed behaviour, and the same server features: sign-in, the resident process, signed profiles, the fail mode, pauses, events sent to the server and approvals on the server. Codex's hook payloads and output follow the Claude Code shape closely, so most of that page applies unchanged. This page lists what differs.
 
 **Every new setting here is optional and off by default.** The adapter adds no setting of its own; it reads the `SENTINEL_HOOK_*`, `SENTINEL_APPROVAL_CONFIG`, `SENTINEL_EMBEDDING_*` and `SENTINEL_REVIEW_*` variables the other hooks read.
 
@@ -42,10 +42,15 @@ Add to `~/.codex/hooks.json`, or `.codex/hooks.json` in a trusted project:
     ],
     "PostToolUse": [
       { "hooks": [{ "type": "command", "command": "sentinel-codex-hook post-tool-use", "timeout": 10 }] }
+    ],
+    "SessionStart": [
+      { "hooks": [{ "type": "command", "command": "sentinel-codex-hook session-start", "timeout": 10 }] }
     ]
   }
 }
 ```
+
+The `SessionStart` entry tells the developer when the repository is in strict repository mode, as on the [Claude Code page](./claude-code#which-policy-applies): when the resident process's state folder holds a cached node map, strict mode is on, and no node owns the repository. It reads only the cached map, so it works offline. Without a cached map, which only a server fills, it prints nothing.
 
 The same hooks can be declared inline under `[[hooks.PreToolUse]]` in `config.toml`; use one format per layer. Omit `matcher` so every tool is scanned. `timeout` is in seconds. Keep the `PreToolUse` timeout above 30 s plus the review timeout and scan time, for the reason given on the [Copilot page](./copilot#wire-it-into-copilot): a hook that is cut off by the host does not block.
 
@@ -59,7 +64,8 @@ The same hooks can be declared inline under `[[hooks.PreToolUse]]` in `config.to
 | `UserPromptSubmit` | `user-prompt-submit` | yes | The prompt text |
 | `PostToolUse` | `post-tool-use` | yes | The tool call and `tool_response` |
 | `PermissionRequest` | none | no | Codex runs it only when it is about to ask for approval. Not needed: `PreToolUse` sees every call |
-| `SessionStart`, `SessionEnd`, `SubagentStart`, `SubagentStop`, `Stop`, `Interrupt`, `PreCompact`, `PostCompact`, `PreModelRequest`, `PostModelRequest` | none | no | Not tool calls or prompts |
+| `SessionStart` | `session-start` | with a cached node map | Nothing is scanned. In strict mode it tells the developer when no node owns the repository, with `systemMessage` and `additionalContext` |
+| `SessionEnd`, `SubagentStart`, `SubagentStop`, `Stop`, `Interrupt`, `PreCompact`, `PostCompact`, `PreModelRequest`, `PostModelRequest` | none | no | Not tool calls or prompts |
 
 An unknown verb prints the usage and exits 1.
 
@@ -86,9 +92,19 @@ Codex cannot replace a tool result or a prompt from a command hook: `updatedMCPT
 ## Severity, approvals, audit and policy
 
 - **Severity settings** (`SENTINEL_HOOK_ON_CRITICAL`, `ON_HIGH`, `ON_MEDIUM`, `ON_LOW`, `SENTINEL_HOOK_VERBOSE`, `SENTINEL_HOOK_DETECTORS`, `SENTINEL_HOOK_COMPLIANCE`, `SENTINEL_HOOK_MAX_SCAN_BYTES`, the embedding and review variables): as on the [Claude Code page](./claude-code). The diagnostic line is prefixed `[sentinel-codex-hook]`.
-- **Approval config** (`SENTINEL_APPROVAL_CONFIG`): rules are keyed by the tool name Codex reports, such as `Bash` or `mcp__server__tool`. The `in-memory`, `sqlite` and `entra-pim` backends work as for `sentinel-hook`. Backend `http`, the approval server, is not supported yet: the hook refuses it, so a `PreToolUse` is blocked with `Sentinel internal error: ... approval backend 'http' is not supported by sentinel-codex-hook yet`, instead of holding the call in a store nobody can decide on.
+- **Approval config** (`SENTINEL_APPROVAL_CONFIG`): rules are keyed by the tool name Codex reports, such as `Bash` or `mcp__server__tool`. Backend `http` asks the server through the resident process, as `sentinel-hook` does: the call is denied until a grant exists, and denied with a message that the server is unreachable when it cannot be asked. See [Approvals decided on the server](./claude-code#approvals-decided-on-the-server).
 - **Local audit**: findings, denials and approval holds are recorded to the shared SQLite file, with `Source` set to `codex`. The variables are the same three: `SENTINEL_HOOK_AUDIT_SQLITE`, `SENTINEL_HOOK_AUDIT_NDJSON`, `SENTINEL_HOOK_AUDIT_MAX_MB`.
-- **Local Rego policy** (`SENTINEL_HOOK_POLICY_DIR`): evaluated on every `PreToolUse`; the input has `cli` set to `codex`. A policy that cannot be loaded blocks the call.
+- **Local Rego policy** (`SENTINEL_HOOK_POLICY_DIR`): evaluated on every `PreToolUse`; the input has `cli` set to `codex`. A policy that cannot be loaded blocks the call. Its `severity_actions` apply on every event, as the `SENTINEL_HOOK_ON_*` variables do.
+
+## Server
+
+With a server configured, `sentinel-codex-hook` takes part in everything the [Claude Code page](./claude-code) describes for `sentinel-hook`, through the same code and the same settings:
+
+- **Sign-in**: `sentinel-codex-hook --sign-in`, once, with an OIDC device code. It pins the server's keys in the state folder that all hooks share.
+- **Resident process**: `sentinel-codex-hook --resident`. It is one process per user, shared with `sentinel-hook` and `sentinel-copilot-hook`, and a hook starts it when it is not running.
+- **Signed profiles, strict repository mode and the fail mode**: the organisation's rules and the node's bundle judge each `PreToolUse`, and the profile's `fail_mode` decides what they cannot. An ask is a deny with instructions in Codex, see [Decision outcomes](#decision-outcomes).
+- **Pauses**: a call of a paused session is denied with the team lead's reason, read from the state folder without network traffic.
+- **Events**: the entries of a call in a repository a node owns are routed to the server by the resident process. A failed send never affects a decision.
 
 ## Tool kinds
 

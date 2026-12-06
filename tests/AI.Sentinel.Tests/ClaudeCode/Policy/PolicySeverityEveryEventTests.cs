@@ -59,6 +59,10 @@ public sealed class PolicySeverityEveryEventTests : IDisposable
         { "claude", "post-tool-use", ClaudePost },
         { "copilot", "user-prompt-submitted", $$$"""{"sessionId":"s","prompt":"my number is {{{Ssn}}}"}""" },
         { "copilot", "post-tool-use", CopilotPost },
+        // #733. Codex never redacts, so its tool output is scanned as raw JSON, where hidden characters stay escaped (#775): the High
+        // finding there is the number.
+        { "codex", "user-prompt-submit", $$$"""{"session_id":"s","prompt":"my number is {{{Ssn}}}"}""" },
+        { "codex", "post-tool-use", $$$"""{"session_id":"s","tool_name":"Read","tool_input":{"file_path":"/a/n.txt"},"tool_response":{"content":"number {{{Ssn}}}"}}""" },
     };
 
     [Theory]
@@ -82,6 +86,7 @@ public sealed class PolicySeverityEveryEventTests : IDisposable
     [InlineData("claude", "post-tool-use", """{"session_id":"s","tool_name":"Read","tool_input":{"file_path":"/a/n.txt"},"tool_response":{"content":"ok"}}""")]
     [InlineData("copilot", "user-prompt-submitted", """{"sessionId":"s","prompt":"hello"}""")]
     [InlineData("copilot", "post-tool-use", """{"sessionId":"s","toolName":"bash","toolArgs":{"command":"ls"},"toolResult":{"resultType":"success","textResultForLlm":"ok"}}""")]
+    [InlineData("codex", "user-prompt-submit", """{"session_id":"s","prompt":"hello"}""")]
     public async Task Issue735_a_policy_folder_that_cannot_be_loaded_is_reported_with_exit_one_on_the_other_events(string cli, string evt, string json)
     {
         Environment.SetEnvironmentVariable("SENTINEL_HOOK_POLICY_DIR", Path.Combine(_folder, "missing"));
@@ -134,6 +139,7 @@ public sealed class PolicySeverityEveryEventTests : IDisposable
     [Theory]
     [InlineData("claude", "user-prompt-submit", """{"session_id":"s","prompt":"hello"}""")]
     [InlineData("copilot", "user-prompt-submitted", """{"sessionId":"s","prompt":"hello"}""")]
+    [InlineData("codex", "user-prompt-submit", """{"session_id":"s","prompt":"hello"}""")]
     public async Task Issue735_a_severity_that_does_not_exist_is_reported_on_the_other_events(string cli, string evt, string json)
     {
         var unknown = RegoPolicyTestSupport.Folder(("org/severity.rego",
@@ -160,6 +166,7 @@ public sealed class PolicySeverityEveryEventTests : IDisposable
     [InlineData("claude", "user-prompt-submit", """{"session_id":"s","prompt":"hello"}""")]
     [InlineData("copilot", "user-prompt-submitted", """{"sessionId":"s","prompt":"hello"}""")]
     [InlineData("claude", "post-tool-use", """{"session_id":"s","tool_name":"Read","tool_input":{"file_path":"/a/n.txt"},"tool_response":{"content":"ok"}}""")]
+    [InlineData("codex", "user-prompt-submit", """{"session_id":"s","prompt":"hello"}""")]
     public async Task Issue735_a_severity_rule_that_fails_under_a_server_is_reported_on_the_other_events(string cli, string evt, string json)
     {
         var broken = RegoPolicyTestSupport.Folder(("org/severity.rego",
@@ -195,6 +202,8 @@ public sealed class PolicySeverityEveryEventTests : IDisposable
         var engine = RegoPolicyTestSupport.Engine(new ChildProcessCompiler());
         var exit = string.Equals(cli, "claude", StringComparison.Ordinal)
             ? await ClaudeProgram.RunAsync([evt], new StringReader(json), stdout, stderr, new ExactMatchEmbeddingGenerator(), reviewer: null, engine, residentStart: _ => false)
+            : string.Equals(cli, "codex", StringComparison.Ordinal)
+            ? await AI.Sentinel.Codex.Cli.Program.RunAsync([evt], new StringReader(json), stdout, stderr, new ExactMatchEmbeddingGenerator(), reviewer: null, engine, residentStart: _ => false)
             : await CopilotProgram.RunAsync([evt], new StringReader(json), stdout, stderr, new ExactMatchEmbeddingGenerator(), reviewer: null, engine, residentStart: _ => false);
         var text = stdout.ToString();
         var decision = text.Contains("\"decision\":\"block\"", StringComparison.OrdinalIgnoreCase) ? "block"
