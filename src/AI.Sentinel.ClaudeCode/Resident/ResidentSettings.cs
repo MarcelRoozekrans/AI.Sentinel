@@ -32,7 +32,7 @@ internal sealed record ResidentSettings(string StateDirectory, TimeSpan IdleTime
     /// <summary>The settings, or <see langword="null"/> when the resident process is not on: <see cref="EnableVariable"/> turns it on,
     /// and so do usable server and sign-in settings unless the variable turns it off. Settings that cannot be used do not: a process
     /// started with them would hold no token for its whole life, and its lock would keep a working one from starting once they are
-    /// fixed. The hook denies meanwhile, as not signed in.</summary>
+    /// fixed. The cached profiles and the fail mode still decide each call meanwhile.</summary>
     public static ResidentSettings? FromEnvironment(IReadOnlyDictionary<string, string?> env)
     {
         ArgumentNullException.ThrowIfNull(env);
