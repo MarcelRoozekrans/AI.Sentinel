@@ -28,7 +28,7 @@ internal sealed class DeviceCodeSignIn(OidcDeviceClient client, HttpClient http,
 
     private async Task<(string Organisation, PinnedProfileKeys Keys)> FetchKeysAsync(string accessToken, CancellationToken ct)
     {
-        var address = new Uri(settings.ServerUrl.AbsoluteUri.TrimEnd('/') + KeysPath);
+        var address = ServerEndpoints.Resolve(settings.ServerUrl, KeysPath);
         using var request = new HttpRequestMessage(HttpMethod.Get, address);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
         ProfileKeysWire? wire;

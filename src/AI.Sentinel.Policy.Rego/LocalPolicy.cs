@@ -170,6 +170,20 @@ internal sealed class LocalPolicy : IDisposable
         return _combined = SeverityActions.Strictest(server, folder);
     }
 
+    /// <summary>Why the severity outcomes could not be read, once <see cref="Severities"/> has run; <see langword="null"/> when they
+    /// could. With a fail mode the failure is remembered, and on a tool call <see cref="Decide"/> denies by the name of the bundle or the
+    /// profile. On the other events there is no call to deny, so the hook reports this instead of skipping the severities (#735).</summary>
+    internal string? SeverityFailure()
+    {
+        _ = Severities();
+        if (_profileSeverityFailure is { } profile)
+        {
+            return $"the severity outcomes of the policy profile {string.Join(", ", profile.Sources)} cannot be read";
+        }
+
+        return _bundleFailed ? $"the policy bundle {_bundleNames} failed while its severity_actions were read" : null;
+    }
+
     // With a fail mode a bundle that errors here is remembered and Decide denies by name; the severities are then none, which the
     // denial makes moot. Without one the error is thrown, as before. A place that stays silent is no error: the severities are
     // none and Decide leaves the call to the fail mode.

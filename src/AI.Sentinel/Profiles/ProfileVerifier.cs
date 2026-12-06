@@ -61,7 +61,7 @@ internal static class ProfileVerifier
         }
         if (now >= profile.ExpiresAt)
         {
-            return ProfileVerification.Rejected(ProfileRejection.Expired, profile.FailMode);
+            return ProfileVerification.Expired(profile);
         }
         return ProfileVerification.Accepted(profile, endorsedKey);
     }
