@@ -18,12 +18,16 @@ public sealed class PolicySeverityEveryEventTests : IDisposable
     // when the hook input is parsed.
     private const string Hidden = "hidden\\u200b\\u200b\\u200bpayload";
 
+    private const string ClaudePost = $$$"""{"session_id":"s","tool_name":"Read","tool_input":{"file_path":"/a/n.txt"},"tool_response":{"content":"{{{Hidden}}}"}}""";
+
+    private const string CopilotPost = $$$"""{"sessionId":"s","toolName":"bash","toolArgs":{"command":"cat n.txt"},"toolResult":{"resultType":"success","textResultForLlm":"{{{Hidden}}}"}}""";
+
     private const string HighDenies = "package sentinel\nimport rego.v1\nseverity_actions contains {\"severity\": \"high\", \"outcome\": \"deny\"}\n";
 
     private static readonly string[] Variables =
     [
         "SENTINEL_HOOK_POLICY_DIR", "SENTINEL_HOOK_ON_HIGH", HookAuditTestSupport.SqliteVar, "SENTINEL_HOOK_SERVER_URL",
-        "SENTINEL_HOOK_OIDC_ISSUER", "SENTINEL_HOOK_OIDC_CLIENT_ID", "SENTINEL_HOOK_RESIDENT_DIR",
+        "SENTINEL_HOOK_OIDC_ISSUER", "SENTINEL_HOOK_OIDC_CLIENT_ID", "SENTINEL_HOOK_RESIDENT_DIR", "SENTINEL_HOOK_REDACT",
     ];
 
     private readonly Dictionary<string, string?> _saved = Variables.ToDictionary(v => v, Environment.GetEnvironmentVariable, StringComparer.Ordinal);
@@ -52,9 +56,9 @@ public sealed class PolicySeverityEveryEventTests : IDisposable
     public static TheoryData<string, string, string> Events => new()
     {
         { "claude", "user-prompt-submit", $$$"""{"session_id":"s","prompt":"my number is {{{Ssn}}}"}""" },
-        { "claude", "post-tool-use", $$$"""{"session_id":"s","tool_name":"Read","tool_input":{"file_path":"/a/n.txt"},"tool_response":{"content":"{{{Hidden}}}"}}""" },
+        { "claude", "post-tool-use", ClaudePost },
         { "copilot", "user-prompt-submitted", $$$"""{"sessionId":"s","prompt":"my number is {{{Ssn}}}"}""" },
-        { "copilot", "post-tool-use", $$$"""{"sessionId":"s","toolName":"bash","toolArgs":{"command":"cat n.txt"},"toolResult":{"resultType":"success","textResultForLlm":"{{{Hidden}}}"}}""" },
+        { "copilot", "post-tool-use", CopilotPost },
     };
 
     [Theory]
@@ -85,6 +89,44 @@ public sealed class PolicySeverityEveryEventTests : IDisposable
         var (exit, _) = await RunAsync(cli, evt, json);
 
         Assert.Equal(1, exit);
+    }
+
+    // A severity the policy sets to ask is a deny on a tool's output, which no host can ask about. The tool already ran, so its
+    // output is withheld, as for a block, with redaction on and off.
+    [Theory]
+    [InlineData("claude", "on")]
+    [InlineData("claude", "off")]
+    [InlineData("copilot", "on")]
+    [InlineData("copilot", "off")]
+    public async Task Issue735_a_tool_output_whose_finding_the_policy_sets_to_ask_is_withheld(string cli, string redact)
+    {
+        var asks = RegoPolicyTestSupport.Folder(("org/severity.rego",
+            "package sentinel\nimport rego.v1\nseverity_actions contains {\"severity\": \"high\", \"outcome\": \"ask\"}\n"));
+        try
+        {
+            Environment.SetEnvironmentVariable("SENTINEL_HOOK_POLICY_DIR", asks);
+            Environment.SetEnvironmentVariable("SENTINEL_HOOK_REDACT", redact);
+            var stdout = new StringWriter();
+
+            // A session of its own: the hooks scan only what a session has not seen, and the other case sends the same output.
+            // With redaction on, hidden characters are the High finding: a social security number would be redacted, not withheld.
+            // With it off the scan reads the raw JSON of the output, so the finding is the number.
+            var json = (string.Equals(cli, "claude", StringComparison.Ordinal) ? ClaudePost : CopilotPost)
+                .Replace("\"s\"", $"\"withheld-{cli}-{redact}\"", StringComparison.Ordinal);
+            if (string.Equals(redact, "off", StringComparison.Ordinal))
+            {
+                json = json.Replace(Hidden, "number " + Ssn, StringComparison.Ordinal);
+            }
+
+            var (_, decision) = await RunAsync(cli, "post-tool-use", json, stdout: stdout);
+
+            Assert.Equal("block", decision);
+            Assert.Contains("withheld by AI.Sentinel", stdout.ToString(), StringComparison.Ordinal);
+        }
+        finally
+        {
+            RegoPolicyTestSupport.Delete(asks);
+        }
     }
 
     // With a server configured a severity rule that fails is remembered for the tool call, which it denies by name; on the other
@@ -120,9 +162,10 @@ public sealed class PolicySeverityEveryEventTests : IDisposable
     }
 
     // What the CLI acts on: the exit code and the decision on stdout; the reason text is left out, it names where the outcome came from.
-    private static async Task<(int Exit, string Decision)> RunAsync(string cli, string evt, string json, StringWriter? stderr = null)
+    private static async Task<(int Exit, string Decision)> RunAsync(
+        string cli, string evt, string json, StringWriter? stderr = null, StringWriter? stdout = null)
     {
-        var stdout = new StringWriter();
+        stdout ??= new StringWriter();
         stderr ??= new StringWriter();
         var engine = RegoPolicyTestSupport.Engine(new ChildProcessCompiler());
         var exit = string.Equals(cli, "claude", StringComparison.Ordinal)
