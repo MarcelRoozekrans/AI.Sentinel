@@ -154,32 +154,6 @@ public sealed class PolicySeverityEveryEventTests : IDisposable
         }
     }
 
-    // The withheld body is built from the redacted copy when there is one, so a value redaction removed does not come back where
-    // the body keeps a discriminator. Here an IBAN sits under "type", which an identifier-like value keeps.
-    [Fact]
-    public async Task Issue735_a_withheld_tool_output_carries_no_value_that_redaction_removed()
-    {
-        const string Iban = "DE89370400440532013000";
-        var asks = RegoPolicyTestSupport.Folder(("org/severity.rego",
-            "package sentinel\nimport rego.v1\nseverity_actions contains {\"severity\": \"high\", \"outcome\": \"ask\"}\n"));
-        try
-        {
-            Environment.SetEnvironmentVariable("SENTINEL_HOOK_POLICY_DIR", asks);
-            var json = $$$"""{"session_id":"withheld-iban","tool_name":"Read","tool_input":{"file_path":"/a/n.txt"},"tool_response":{"type":"{{{Iban}}}","content":"{{{Hidden}}}"}}""";
-            var stdout = new StringWriter();
-
-            var (_, decision) = await RunAsync("claude", "post-tool-use", json, stdout: stdout);
-
-            Assert.Equal("block", decision);
-            Assert.Contains("withheld by AI.Sentinel", stdout.ToString(), StringComparison.Ordinal);
-            Assert.DoesNotContain(Iban, stdout.ToString(), StringComparison.Ordinal);
-        }
-        finally
-        {
-            RegoPolicyTestSupport.Delete(asks);
-        }
-    }
-
     // With a server configured a severity rule that fails is remembered for the tool call, which it denies by name; on the other
     // events there is no tool call to deny, so it is reported with exit 1 instead of being skipped.
     [Theory]

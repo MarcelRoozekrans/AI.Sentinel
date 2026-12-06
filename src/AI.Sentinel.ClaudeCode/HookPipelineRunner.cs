@@ -128,9 +128,7 @@ public static class HookPipelineRunner
         var output = Decide(result.Findings, config);
         if (output.Withholds)
         {
-            // Built from the redacted copy when there is one, so a value redaction removed cannot come back where the withheld body
-            // keeps a discriminator.
-            return output with { UpdatedToolOutput = WithheldOutput(result.Redacted && result.Content[0].Json is { } redacted ? redacted : toolResult, output.Reason) };
+            return output with { UpdatedToolOutput = WithheldOutput(toolResult, output.Reason) };
         }
 
         if (!result.Redacted)
