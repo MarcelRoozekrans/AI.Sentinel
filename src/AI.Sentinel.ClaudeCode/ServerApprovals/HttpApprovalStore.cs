@@ -20,8 +20,9 @@ namespace AI.Sentinel.ClaudeCode.ServerApprovals;
 /// <param name="repository">The normalised git remote of the working directory, or empty outside git.</param>
 /// <param name="time">The clock of the wait.</param>
 /// <param name="pollInterval">How often <see cref="WaitForDecisionAsync"/> asks the server again.</param>
-/// <param name="keepOnPc">True in strict repository mode for a repository no node owns: nothing of the call leaves the PC, so every
-/// request is denied here with <see cref="StrictModeReason"/> and none is sent (#734).</param>
+/// <param name="keepOnPc">True in strict repository mode when nothing of the call may leave the PC: no node owns the repository, or the
+/// hook cannot tell because the node map is missing or unreadable. Every request is then denied here with
+/// <see cref="StrictModeReason"/> and none is sent (#734).</param>
 /// <param name="hookCommand">The command of the hook that asks, which the sign-in denial tells the developer to run (#733).</param>
 internal sealed class HttpApprovalStore(
     IApprovalChannel? channel, Func<JsonElement, JsonElement?> redact, string repository, TimeProvider? time = null, TimeSpan? pollInterval = null,
@@ -38,8 +39,9 @@ internal sealed class HttpApprovalStore(
         $"You are not signed in to the AI.Sentinel approval server, so this call is denied. Run {hookCommand} --sign-in and try again.";
 
     internal const string StrictModeReason =
-        "AI.Sentinel sends no approval request from a repository no node owns: strict repository mode keeps every part of the call on this PC, " +
-        "so this call is denied. Ask a policy owner to assign the repository to a node.";
+        "AI.Sentinel sends no approval request for this call: strict repository mode keeps it on this PC because no node owns the repository, " +
+        "or because the node map that says which node does is missing or cannot be read. This call is denied. If the repository should belong " +
+        "to a node, ask a policy owner to assign it; if it does, check the connection to the server so the node map can refresh.";
 
     internal const string RefusedReason = "The AI.Sentinel approval server refused the approval request, so this call is denied.";
 
