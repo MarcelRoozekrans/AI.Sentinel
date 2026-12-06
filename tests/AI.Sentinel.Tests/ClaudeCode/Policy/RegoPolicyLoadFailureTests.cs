@@ -172,13 +172,15 @@ public class RegoPolicyLoadFailureTests : IDisposable
     }
 
     [Fact]
-    public async Task Other_events_do_not_read_the_policy_so_a_broken_folder_changes_nothing_there()
+    public async Task Other_events_read_the_policy_for_its_severity_outcomes_so_a_broken_folder_is_reported_with_exit_one_there()
     {
-        var (exit, _, stderr, _) = await RunClaudeAsync(
-            Path.Combine(_work, "missing"), """{"session_id":"s","prompt":"hello"}""", evt: "user-prompt-submit");
+        // #735: the policy sets severity outcomes on every event, so it is loaded there too. A broken folder is reported as a broken
+        // approval config is: exit 1, which the CLI does not treat as a block.
+        var missing = Path.Combine(_work, "missing");
+        var (exit, _, stderr, _) = await RunClaudeAsync(missing, """{"session_id":"s","prompt":"hello"}""", evt: "user-prompt-submit");
 
-        Assert.Equal(0, exit);
-        Assert.DoesNotContain("policy", stderr, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(1, exit);
+        Assert.Contains($"Failed to load the policy '{missing}'", stderr, StringComparison.Ordinal);
     }
 
     [Theory]
