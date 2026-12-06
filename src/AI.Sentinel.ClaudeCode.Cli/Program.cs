@@ -482,7 +482,24 @@ public static class Program
     /// exit 1; on a tool call <c>LocalPolicy.Decide</c> denies by the name of the bundle instead (#735).</summary>
     private static Exception? OtherEventFailure(bool toolCall, LocalPolicy? policy)
     {
-        if (toolCall || policy?.SeverityFailure() is not { } problem)
+        if (toolCall || policy is null)
+        {
+            return null;
+        }
+
+        string? problem;
+        try
+        {
+            problem = policy.SeverityFailure();
+        }
+        catch
+        {
+            // The caller reports it as a policy that cannot be loaded; the policy is not used, so it goes now.
+            policy.Dispose();
+            throw;
+        }
+
+        if (problem is null)
         {
             return null;
         }
