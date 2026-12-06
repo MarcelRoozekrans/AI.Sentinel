@@ -16,10 +16,10 @@ namespace AI.Sentinel.Tests.ClaudeCode;
 [Collection("NonParallel")]
 public sealed class ServerResidentCliTests : IDisposable
 {
-    // Every SENTINEL_ variable of the process, so no setting inherited from the developer's environment, such as an approval config,
+    // Every SENTINEL_ variable of the process, in any case as Windows reads names, so no setting inherited from the developer's environment, such as an approval config,
     // an audit path or a scan budget, changes what the hooks do here. Each is cleared for the test and restored after it.
     private readonly Dictionary<string, string?> _saved = Environment.GetEnvironmentVariables().Keys.Cast<string>()
-        .Where(k => k.StartsWith("SENTINEL_", StringComparison.Ordinal))
+        .Where(k => k.StartsWith("SENTINEL_", StringComparison.OrdinalIgnoreCase))
         .ToDictionary(k => k, Environment.GetEnvironmentVariable, StringComparer.Ordinal);
     private readonly string _savedDirectory = Directory.GetCurrentDirectory();
     private readonly string _root = RepositoryTestSupport.NewDir();
@@ -43,7 +43,7 @@ public sealed class ServerResidentCliTests : IDisposable
     {
         Directory.SetCurrentDirectory(_savedDirectory);
         // A variable a test set that was not there before is removed again.
-        foreach (var variable in Environment.GetEnvironmentVariables().Keys.Cast<string>().Where(k => k.StartsWith("SENTINEL_", StringComparison.Ordinal)))
+        foreach (var variable in Environment.GetEnvironmentVariables().Keys.Cast<string>().Where(k => k.StartsWith("SENTINEL_", StringComparison.OrdinalIgnoreCase)))
         {
             Environment.SetEnvironmentVariable(variable, null);
         }
