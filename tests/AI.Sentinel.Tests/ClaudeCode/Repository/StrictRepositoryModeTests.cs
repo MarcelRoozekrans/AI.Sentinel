@@ -1,6 +1,5 @@
 using System.Text.Json;
 using AI.Sentinel.ClaudeCode;
-using AI.Sentinel.ClaudeCode.Cli;
 using AI.Sentinel.ClaudeCode.Policy.Repository;
 using AI.Sentinel.ClaudeCode.Resident;
 using AI.Sentinel.Tests.ClaudeCode.Resident;
@@ -142,6 +141,32 @@ public class StrictRepositoryModeTests : IDisposable
         Assert.Contains("no node owns this repository", json.GetProperty("systemMessage").GetString(), StringComparison.Ordinal);
         Assert.Equal("SessionStart", json.GetProperty("hookSpecificOutput").GetProperty("hookEventName").GetString());
         Assert.Contains("only the organisation's top-level rules", json.GetProperty("hookSpecificOutput").GetProperty("additionalContext").GetString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Issue733_the_codex_hook_tells_the_developer_about_strict_mode_at_session_start()
+    {
+        CacheMap();
+        var repo = RepositoryTestSupport.Repo(_root, "stranger", "https://github.com/acme/stranger.git");
+        var stdout = new StringWriter();
+        using var env = new AI.Sentinel.Tests.Helpers.EnvironmentScope(
+            [.. Env().Select(e => (e.Key, e.Value)), (RepositoryScope.StrictVariable, null)]);
+        var previous = Directory.GetCurrentDirectory();
+        Directory.SetCurrentDirectory(repo);
+        int exit;
+        try
+        {
+            exit = await AI.Sentinel.Codex.Cli.Program.RunAsync(["session-start"], new StringReader("{}"), stdout, new StringWriter());
+        }
+        finally
+        {
+            Directory.SetCurrentDirectory(previous);
+        }
+
+        var json = JsonDocument.Parse(stdout.ToString()).RootElement;
+        Assert.Equal(0, exit);
+        Assert.Contains("no node owns this repository", json.GetProperty("systemMessage").GetString(), StringComparison.Ordinal);
+        Assert.Equal("SessionStart", json.GetProperty("hookSpecificOutput").GetProperty("hookEventName").GetString());
     }
 
     [Fact]

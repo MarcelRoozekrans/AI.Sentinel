@@ -25,4 +25,8 @@ public sealed record HookOutput
     /// <summary>The decision this output carries, with its outcome, reason, sources, policy version and place;
     /// <see langword="null"/> for a decision that comes from a severity action alone, which keeps today's output.</summary>
     internal OutcomeDecision? Outcome { get; init; }
+
+    /// <summary>True when a tool output, or a prompt the hook rewrites, must be withheld: on a block, and on an ask, which no host can
+    /// ask about after the tool ran, so it becomes a deny there (#735).</summary>
+    internal bool Withholds => Decision == HookDecision.Block || Outcome is { Outcome: DecisionOutcome.Ask };
 }

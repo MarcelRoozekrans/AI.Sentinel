@@ -41,7 +41,7 @@ internal static class EventForwarding
         var state = ResidentState.Open(settings);
         var logging = new DetailedLoggingSwitch(state.Directory, state.ReadPinnedKeys, TimeProvider.System);
         var http = new HttpClient(new BearerTokenHandler(tokens, inner ?? new SocketsHttpHandler(), signIn.ServerUrl)) { Timeout = TimeSpan.FromSeconds(15) };
-        var endpoint = new Uri(signIn.ServerUrl.ToString().TrimEnd('/') + IngestPath);
+        var endpoint = ServerEndpoints.Resolve(signIn.ServerUrl, IngestPath);
         return new EventForwarder(
             new SqliteAuditSource(database), new EventCursor(state.Directory), http, endpoint,
             () => state.ReadPinnedKeys()?.Organisation, logging.IsOn, line => log.WriteLine(line));

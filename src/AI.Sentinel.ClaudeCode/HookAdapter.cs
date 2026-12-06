@@ -189,7 +189,7 @@ public sealed class HookAdapter
 
         // A blocked tool result is withheld also when redaction is off: the tool already ran, so replacing its output
         // is the only way to keep it from the model.
-        return evt == HookEvent.PostToolUse && output.Decision == HookDecision.Block
+        return evt == HookEvent.PostToolUse && output.Withholds
             ? output with { UpdatedToolOutput = HookPipelineRunner.WithheldOutput(input.ToolResponse ?? default, output.Reason) }
             : output;
     }

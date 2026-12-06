@@ -166,7 +166,7 @@ internal static class SignInCommand
         return null;
     }
 
-    // The resident process is on only when the developer turned it on; sign-in does not start it on its own.
+    // The resident process is on when a server is configured or the developer turned it on (#737); sign-in does not start it on its own.
     private static bool ResidentOff(IReadOnlyDictionary<string, string?> env, ResidentSettings resident) =>
         ResidentSettings.FromEnvironment(env) is null && !ResidentLauncher.IsRunning(resident);
 }

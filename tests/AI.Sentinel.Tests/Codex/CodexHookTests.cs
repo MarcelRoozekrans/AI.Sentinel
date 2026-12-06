@@ -295,6 +295,22 @@ public class CodexHookTests : IDisposable
     }
 
     [Fact]
+    public async Task Issue732_the_http_approval_backend_is_never_served_by_an_in_memory_store()
+    {
+        var config = Path.Combine(_work, "approvals.json");
+        File.WriteAllText(config, """{ "backend": "http", "tools": { "Bash": { "role": "Ops" } } }""");
+        using var env = new EnvironmentScope(("SENTINEL_APPROVAL_CONFIG", config));
+
+        var (exit, stdout, stderr) = await RunAsync("pre-tool-use", CleanPreToolUse);
+
+        // An in-memory store would hold the call as pending for an approval nobody can give. Since #733 the hook asks the server
+        // through the resident process, and without one the call is denied as unreachable.
+        Assert.Equal(2, exit);
+        Assert.Empty(stdout);
+        Assert.Contains("unreachable", stderr, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_failure_on_an_event_that_cannot_block_exits_one_and_never_exits_two()
     {
         var (exit, stdout, stderr) = await RunAsync("user-prompt-submit", "{ not json");
@@ -319,7 +335,7 @@ public class CodexHookTests : IDisposable
     [Fact]
     public async Task An_unknown_event_prints_the_usage_and_exits_one()
     {
-        var (exit, stdout, stderr) = await RunAsync("session-start", "{}");
+        var (exit, stdout, stderr) = await RunAsync("permission-request", "{}");
 
         Assert.Equal(1, exit);
         Assert.Empty(stdout);

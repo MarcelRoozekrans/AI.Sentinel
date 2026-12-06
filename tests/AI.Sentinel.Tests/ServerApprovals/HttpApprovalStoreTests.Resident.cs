@@ -165,11 +165,13 @@ public sealed partial class HttpApprovalStoreTests
         }
     }
 
-    private static async Task<(int Exit, string Stderr)> PreToolUseAsync()
+    private static async Task<(int Exit, string Stderr)> PreToolUseAsync(string cli = "claude")
     {
         var stdin = new StringReader("""{"session_id":"s","tool_name":"Bash","tool_input":{"command":"kubectl apply -f prod.yaml"}}""");
         var stderr = new StringWriter();
-        var exit = await Program.RunAsync(["pre-tool-use"], stdin, new StringWriter(), stderr, embeddingGenerator: null);
+        var exit = string.Equals(cli, "codex", StringComparison.Ordinal)
+            ? await AI.Sentinel.Codex.Cli.Program.RunAsync(["pre-tool-use"], stdin, new StringWriter(), stderr, embeddingGenerator: null)
+            : await Program.RunAsync(["pre-tool-use"], stdin, new StringWriter(), stderr, embeddingGenerator: null);
         return (exit, stderr.ToString());
     }
 
@@ -207,19 +209,23 @@ public sealed partial class HttpApprovalStoreTests
         }
     }
 
-    [Fact]
-    public async Task The_hook_with_the_http_backend_and_no_resident_process_blocks_the_call_as_unreachable()
+    [Theory]
+    [InlineData("claude")]
+    [InlineData("codex")]
+    public async Task The_hook_with_the_http_backend_and_no_resident_process_blocks_the_call_as_unreachable(string cli)
     {
         using var _ = Environment_(HttpConfig, residentDir: null);
 
-        var (exit, stderr) = await PreToolUseAsync();
+        var (exit, stderr) = await PreToolUseAsync(cli);
 
         Assert.Equal(2, exit);
         Assert.Contains("unreachable", stderr, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task The_hook_with_the_http_backend_blocks_until_the_server_approves_and_then_lets_the_retry_through()
+    [Theory]
+    [InlineData("claude")]
+    [InlineData("codex")]
+    public async Task The_hook_with_the_http_backend_blocks_until_the_server_approves_and_then_lets_the_retry_through(string cli)
     {
         await StartAsync();
         var dir = ResidentTestSupport.NewDir();
@@ -229,7 +235,7 @@ public sealed partial class HttpApprovalStoreTests
             await resident.WaitUntilListeningAsync();
             using var _ = Environment_(HttpConfig, residentDir: dir);
 
-            var (first, firstError) = await PreToolUseAsync();
+            var (first, firstError) = await PreToolUseAsync(cli);
             Assert.Equal(2, first);
             Assert.Contains("Approval required to invoke tool 'Bash'", firstError, StringComparison.Ordinal);
 
@@ -238,7 +244,7 @@ public sealed partial class HttpApprovalStoreTests
             Assert.Contains("kubectl apply", request.Args!.Value.GetProperty("command").GetString(), StringComparison.Ordinal);
             await DecideAsync(Root(), request.Id, "approve");
 
-            var (second, secondError) = await PreToolUseAsync();
+            var (second, secondError) = await PreToolUseAsync(cli);
             Assert.Equal(0, second);
             Assert.DoesNotContain("Approval required", secondError, StringComparison.Ordinal);
         }

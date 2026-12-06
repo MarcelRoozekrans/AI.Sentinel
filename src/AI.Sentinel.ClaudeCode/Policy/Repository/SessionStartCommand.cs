@@ -1,11 +1,9 @@
 using System.Text;
 using System.Text.Json;
-using AI.Sentinel.ClaudeCode.Policy.Repository;
-
-namespace AI.Sentinel.ClaudeCode.Cli;
+namespace AI.Sentinel.ClaudeCode.Policy.Repository;
 
 /// <summary>
-/// <c>sentinel-hook session-start</c>: tells the developer, once per session, when the repository they work in is in strict repository
+/// <c>sentinel-hook session-start</c>, and the same verb of <c>sentinel-codex-hook</c> (#733): tells the developer, once per session, when the repository they work in is in strict repository
 /// mode, so they know only the organisation's top-level rules apply and no events are sent (#656). It prints nothing, and exits 0,
 /// when the repository is owned by a node or no node map is cached, so a PC without a server sees no change.
 /// </summary>
@@ -18,9 +16,11 @@ internal static class SessionStartCommand
 
     /// <param name="env">The <c>SENTINEL_HOOK_</c> settings.</param>
     /// <param name="workingDirectory">Where the session starts.</param>
-    /// <param name="stdout">Receives the hook output of Claude Code.</param>
+    /// <param name="stdout">Receives the hook output, in the SessionStart shape that Claude Code and Codex share.</param>
     /// <param name="stderr">Receives the reason when the node map cannot be read.</param>
-    public static async Task<int> RunAsync(IReadOnlyDictionary<string, string?> env, string workingDirectory, TextWriter stdout, TextWriter stderr)
+    /// <param name="hookName">The hook that runs it, which prefixes what goes to <paramref name="stderr"/>.</param>
+    public static async Task<int> RunAsync(
+        IReadOnlyDictionary<string, string?> env, string workingDirectory, TextWriter stdout, TextWriter stderr, string hookName = "sentinel-hook")
     {
         string? notice;
         try
@@ -30,7 +30,7 @@ internal static class SessionStartCommand
         catch (InvalidDataException e)
         {
             // A broken cache is reported; the tool calls themselves fail closed when they read it.
-            await stderr.WriteLineAsync($"[sentinel-hook] {e.Message}").ConfigureAwait(false);
+            await stderr.WriteLineAsync($"[{hookName}] {e.Message}").ConfigureAwait(false);
             return 1;
         }
 

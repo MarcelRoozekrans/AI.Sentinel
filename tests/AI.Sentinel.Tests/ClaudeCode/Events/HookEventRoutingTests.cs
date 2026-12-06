@@ -28,6 +28,7 @@ public sealed class HookEventRoutingTests : IDisposable
     [Theory]
     [InlineData("claude-code")]
     [InlineData("copilot")]
+    [InlineData("codex")]
     public async Task A_hook_in_an_owned_repository_routes_its_entries_to_the_node(string cli)
     {
         var owned = RepositoryTestSupport.Repo(_root, "owned", "git@github.com:acme/owned.git");
@@ -48,6 +49,10 @@ public sealed class HookEventRoutingTests : IDisposable
             exit = string.Equals(cli, "copilot", StringComparison.Ordinal)
                 ? await AI.Sentinel.Copilot.Cli.Program.RunAsync(
                     ["pre-tool-use"], new StringReader("""{"sessionId":"c-1","toolName":"bash","toolArgs":"{\"command\":\"ls\"}"}"""),
+                    new StringWriter(), new StringWriter())
+                : string.Equals(cli, "codex", StringComparison.Ordinal)
+                ? await AI.Sentinel.Codex.Cli.Program.RunAsync(
+                    ["pre-tool-use"], new StringReader("""{"session_id":"cx-1","tool_name":"Bash","tool_input":{"command":"ls"}}"""),
                     new StringWriter(), new StringWriter())
                 : await AI.Sentinel.ClaudeCode.Cli.Program.RunAsync(
                     ["pre-tool-use"], new StringReader("""{"session_id":"cc-1","tool_name":"Bash","tool_input":{"command":"ls"}}"""),

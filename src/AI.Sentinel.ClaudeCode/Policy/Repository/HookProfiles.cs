@@ -26,6 +26,7 @@ internal sealed record HookProfiles(RepositoryPolicy? Repository, FailModeContex
     /// <param name="engine">The engine that loads a profile module the resident process does not answer for.</param>
     /// <exception cref="InvalidDataException">The cached node map cannot be read; the hook blocks the call.</exception>
     /// <exception cref="UnauthorizedAccessException">The state folder is open to other users; the hook blocks the call.</exception>
+    /// <exception cref="InvalidOperationException">The resident process is turned off next to a server (#737); the hook blocks the call.</exception>
     public static HookProfiles Open(
         IReadOnlyDictionary<string, string?> env, string workingDirectory, ResidentSession? resident, IPolicyEngine engine)
     {
@@ -34,6 +35,11 @@ internal sealed record HookProfiles(RepositoryPolicy? Repository, FailModeContex
         if (!ServerConfigured(env))
         {
             return new HookProfiles(WithoutServer(env, workingDirectory), null);
+        }
+
+        if (ResidentSettings.OffNextToServer(env))
+        {
+            throw new InvalidOperationException(ResidentSettings.OffNextToServerMessage);
         }
 
         // The sign-in pins the keys in the state folder whether or not the resident process is on, so the folder is read either way.
