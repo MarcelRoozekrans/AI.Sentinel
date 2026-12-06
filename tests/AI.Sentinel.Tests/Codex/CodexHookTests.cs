@@ -295,6 +295,22 @@ public class CodexHookTests : IDisposable
     }
 
     [Fact]
+    public async Task Issue732_the_http_approval_backend_is_refused_instead_of_falling_back_to_an_in_memory_store()
+    {
+        var config = Path.Combine(_work, "approvals.json");
+        File.WriteAllText(config, """{ "backend": "http", "tools": { "Bash": { "role": "Ops" } } }""");
+        using var env = new EnvironmentScope(("SENTINEL_APPROVAL_CONFIG", config));
+
+        var (exit, stdout, stderr) = await RunAsync("pre-tool-use", CleanPreToolUse);
+
+        // An in-memory store would hold the call for an approval nobody can give; the hook names the backend it cannot use instead.
+        Assert.Equal(2, exit);
+        Assert.Empty(stdout);
+        Assert.DoesNotContain("Approval required to invoke tool 'Bash'", stderr, StringComparison.Ordinal);
+        Assert.Contains("approval backend 'http'", stderr, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_failure_on_an_event_that_cannot_block_exits_one_and_never_exits_two()
     {
         var (exit, stdout, stderr) = await RunAsync("user-prompt-submit", "{ not json");

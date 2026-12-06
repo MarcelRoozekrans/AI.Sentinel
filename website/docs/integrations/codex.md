@@ -86,7 +86,7 @@ Codex cannot replace a tool result or a prompt from a command hook: `updatedMCPT
 ## Severity, approvals, audit and policy
 
 - **Severity settings** (`SENTINEL_HOOK_ON_CRITICAL`, `ON_HIGH`, `ON_MEDIUM`, `ON_LOW`, `SENTINEL_HOOK_VERBOSE`, `SENTINEL_HOOK_DETECTORS`, `SENTINEL_HOOK_COMPLIANCE`, `SENTINEL_HOOK_MAX_SCAN_BYTES`, the embedding and review variables): as on the [Claude Code page](./claude-code). The diagnostic line is prefixed `[sentinel-codex-hook]`.
-- **Approval config** (`SENTINEL_APPROVAL_CONFIG`): rules are keyed by the tool name Codex reports, such as `Bash` or `mcp__server__tool`.
+- **Approval config** (`SENTINEL_APPROVAL_CONFIG`): rules are keyed by the tool name Codex reports, such as `Bash` or `mcp__server__tool`. The `in-memory`, `sqlite` and `entra-pim` backends work as for `sentinel-hook`. Backend `http`, the approval server, is not supported yet: the hook refuses it, so a `PreToolUse` is blocked with `Sentinel internal error: ... approval backend 'http' is not supported by sentinel-codex-hook yet`, instead of holding the call in a store nobody can decide on.
 - **Local audit**: findings, denials and approval holds are recorded to the shared SQLite file, with `Source` set to `codex`. The variables are the same three: `SENTINEL_HOOK_AUDIT_SQLITE`, `SENTINEL_HOOK_AUDIT_NDJSON`, `SENTINEL_HOOK_AUDIT_MAX_MB`.
 - **Local Rego policy** (`SENTINEL_HOOK_POLICY_DIR`): evaluated on every `PreToolUse`; the input has `cli` set to `codex`. A policy that cannot be loaded blocks the call.
 
