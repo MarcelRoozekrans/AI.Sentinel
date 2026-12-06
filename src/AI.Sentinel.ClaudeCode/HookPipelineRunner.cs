@@ -126,7 +126,7 @@ public static class HookPipelineRunner
             request, string.IsNullOrWhiteSpace(sessionId) ? null : new SessionId(sessionId), ct).ConfigureAwait(false);
 
         var output = Decide(result.Findings, config);
-        if (output.Decision == HookDecision.Block)
+        if (output.Withholds)
         {
             return output with { UpdatedToolOutput = WithheldOutput(toolResult, output.Reason) };
         }
@@ -180,7 +180,7 @@ public static class HookPipelineRunner
             request, string.IsNullOrWhiteSpace(sessionId) ? null : new SessionId(sessionId), ct).ConfigureAwait(false);
 
         var output = Decide(result.Findings, config);
-        if (output.Decision == HookDecision.Block)
+        if (output.Withholds)
         {
             return (output, WithheldText(output.Reason));
         }
