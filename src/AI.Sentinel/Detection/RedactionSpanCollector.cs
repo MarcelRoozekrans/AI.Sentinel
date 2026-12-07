@@ -11,10 +11,15 @@ internal static class RedactionSpanCollector
     internal static void Collect(Regex pattern, string entityType, string text, List<RedactionSpan> spans,
         Severity? severity = null)
     {
+        var previousEnd = 0;
         foreach (Match m in pattern.Matches(text))
         {
-            var target = Target(m);
-            spans.Add(new RedactionSpan(target.Index, target.Length, entityType) { Severity = severity });
+            if (Target(m, previousEnd) is not var (index, length))
+            {
+                continue;
+            }
+            spans.Add(new RedactionSpan(index, length, entityType) { Severity = severity });
+            previousEnd = index + length;
         }
     }
 
@@ -26,21 +31,49 @@ internal static class RedactionSpanCollector
     /// </summary>
     internal static bool HasMatch(Regex pattern, string text, IReadOnlySet<string> placeholders)
     {
+        var previousEnd = 0;
         foreach (Match m in pattern.Matches(text))
         {
-            var target = Target(m);
-            if (PlaceholderAt(text, target.Index, target.Length) is not { } token || !placeholders.Contains(token))
+            if (Target(m, previousEnd) is not var (index, length))
+            {
+                continue;
+            }
+            if (PlaceholderAt(text, index, length) is not { } token || !placeholders.Contains(token))
             {
                 return true;
             }
+            previousEnd = index + length;
         }
         return false;
     }
 
-    private static Group Target(Match m)
+    /// <summary>
+    /// The range a match stands for: its <c>value</c> group when it has one, so a keyword is not part of it; else the match,
+    /// extended back over its <c>lead</c> group when it has one; null when that leaves nothing before the match.
+    /// </summary>
+    /// <remarks>
+    /// A <c>lead</c> group is captured in a lookbehind, such as the local part before an email address's at sign: the engine
+    /// then starts its search at the at sign, so the scan is one pass, instead of starting at every word boundary of a
+    /// run without one (#768). A lookbehind can look into the previous match, where a pattern without one would have
+    /// resumed, so the lead is clipped to start at <paramref name="previousEnd"/>, and a match with no lead left is
+    /// skipped, as such a pattern would have found none there.
+    /// </remarks>
+    private static (int Index, int Length)? Target(Match m, int previousEnd)
     {
-        var g = m.Groups["value"];
-        return g.Success ? g : m;
+        var value = m.Groups["value"];
+        if (value.Success)
+        {
+            return (value.Index, value.Length);
+        }
+
+        var lead = m.Groups["lead"];
+        if (!lead.Success)
+        {
+            return (m.Index, m.Length);
+        }
+
+        var start = Math.Max(lead.Index, previousEnd);
+        return start < m.Index ? (start, m.Index + m.Length - start) : null;
     }
 
     /// <summary>

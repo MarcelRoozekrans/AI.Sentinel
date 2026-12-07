@@ -75,12 +75,14 @@ public sealed partial class PiiLeakageDetector : ILlmEscalatingDetector, IRedact
 
     // --- Medium ---
 
-    // NonBacktracking keeps the scan to one pass over the input. The backtracking engine restarted at every
-    // word boundary and read up to 64 local-part characters before failing at the missing at sign, so a long
-    // run of `a-a-a-` without one took about 45 ns a character and timed out near 20 million characters.
+    // The local part is a lookbehind captured as `lead`, so the engine searches for the at sign and checks at most 64
+    // characters before each one: one pass over the input. Written as `\b[\w.+-]{1,64}@`, the engine started at every
+    // word boundary and read up to 64 characters before failing at a missing at sign, about 45 ns a character on a
+    // run such as `a-a-a-`, and timed out near 20 million characters (#768). RedactionSpanCollector extends the span
+    // over the lead and clips it to the previous match, so the spans are those of the plain pattern.
     [GeneratedRegex(
-        @"\b[\w.+-]{1,64}@(?:[A-Za-z0-9][\w-]{0,62}\.){1,8}[A-Za-z]{2,}\b",
-        RegexOptions.NonBacktracking,
+        @"(?<=\b(?<lead>[\w.+-]{1,64}))@(?:[A-Za-z0-9][\w-]{0,62}\.){1,8}[A-Za-z]{2,}\b",
+        RegexOptions.Compiled,
         matchTimeoutMilliseconds: 1000)]
     private static partial Regex BareEmailPattern();
 
