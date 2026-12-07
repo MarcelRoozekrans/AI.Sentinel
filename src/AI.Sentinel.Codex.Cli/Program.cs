@@ -152,7 +152,7 @@ public static class Program
         try
         {
             (output, semanticWarning) = await EvaluateAsync(
-                evt, input, WithFindingSink(config, policy), hookEnv, approvalConfig, audit, approvalWarnings, stderr, embeddingGenerator, reviewer, resident, !callScope.Forwards).ConfigureAwait(false);
+                evt, input, WithFindingSink(config, policy), hookEnv, approvalConfig, audit, approvalWarnings, stderr, embeddingGenerator, reviewer, resident, callScope).ConfigureAwait(false);
             output = DecideWithPolicy(evt, policy, resident, callFailMode, output, input);
         }
         catch (Exception ex) when (evt == HookEvent.PreToolUse)
@@ -213,7 +213,7 @@ public static class Program
     private static async Task<(HookOutput Output, string? SemanticWarning)> EvaluateAsync(
         HookEvent evt, HookInput input, HookConfig config, Dictionary<string, string?> hookEnv, ApprovalConfig? approvalConfig,
         LocalAuditSession audit, List<string> approvalWarnings, TextWriter stderr, IEmbeddingGenerator<string, Embedding<float>>? embeddingGenerator,
-        IDetectionReviewer? reviewer, ResidentSession? resident, bool keepOnPc)
+        IDetectionReviewer? reviewer, ResidentSession? resident, CallScope callScope)
     {
         // A caller-supplied generator wins; otherwise read SENTINEL_EMBEDDING_* so the hook can do
         // semantic detection at all. A misconfigured setting is reported rather than leaving SEC-01
@@ -243,7 +243,8 @@ public static class Program
             reviewer: reviewer ?? review?.Reviewer, reviewLimits: ReviewLimitsFor(review),
             enableComplianceDetectors: config.EnableComplianceDetectors, detectors: DetectorPresets.Parse(hookEnv.GetValueOrDefault("SENTINEL_HOOK_DETECTORS")),
             maxScanBytes: HookConfig.ParseMaxScanBytes(hookEnv, "SENTINEL_HOOK_MAX_SCAN_BYTES"),
-            approvalChannel: resident is null ? null : new ResidentApprovalChannel(resident.Client), keepApprovalsOnPc: keepOnPc);
+            approvalChannel: resident is null ? null : new ResidentApprovalChannel(resident.Client),
+            keepApprovalsOnPc: !callScope.Forwards, approvalRepository: callScope.Scope?.Repository);
         await using var _ = provider.ConfigureAwait(false);
         // Semantic approvals only act on a tool call, so only PreToolUse says they are inert. It goes with the
         // approval warnings: kept off the stderr that carries a block reason, unless verbose.
@@ -577,14 +578,15 @@ public static class Program
         ReviewLimits? reviewLimits = null,
         int maxScanBytes = SentinelOptions.DefaultMaxScanBytes,
         IApprovalChannel? approvalChannel = null,
-        bool keepApprovalsOnPc = false)
+        bool keepApprovalsOnPc = false,
+        string? approvalRepository = null)
     {
         var services = new ServiceCollection();
         var backendKind = approvalConfig is null
             ? ApprovalBackendKind.None
             : ApprovalBackendSelector.GetBackend(approvalConfig);
 
-        AddApprovalBackend(services, backendKind, approvalConfig, approvalChannel, keepApprovalsOnPc);
+        AddApprovalBackend(services, backendKind, approvalConfig, approvalChannel, keepApprovalsOnPc, approvalRepository);
 
         // No logging stack here, so the notifier's warnings, such as a failed POST, go to a sink the caller reports
         // under the same rule as audit problems: they must stay off the stderr that carries a block reason.
@@ -633,7 +635,8 @@ public static class Program
     /// <summary>Registers the store of the backend the approval config selected. It goes before <c>AddAISentinel</c>, see
     /// <see cref="BuildProvider"/>.</summary>
     private static void AddApprovalBackend(
-        IServiceCollection services, ApprovalBackendKind backendKind, ApprovalConfig? approvalConfig, IApprovalChannel? approvalChannel, bool keepOnPc)
+        IServiceCollection services, ApprovalBackendKind backendKind, ApprovalConfig? approvalConfig, IApprovalChannel? approvalChannel, bool keepOnPc,
+        string? repository)
     {
         switch (backendKind)
         {
@@ -644,11 +647,12 @@ public static class Program
                 services.AddSentinelEntraPimApprovalStore(o => o.TenantId = approvalConfig!.TenantId!);
                 break;
             case ApprovalBackendKind.Http:
-                // The server decides (#662). The hook reaches it through the resident process only; without one every call that needs
+                // The request names the repository the strict mode check judged, so the two cannot disagree (#734).
+            // The server decides (#662). The hook reaches it through the resident process only; without one every call that needs
                 // approval is denied as unreachable. The tool input is redacted before it leaves the PC.
                 services.AddSingleton<IApprovalStore>(sp => new HttpApprovalStore(
                     approvalChannel, args => ApprovalArgsRedaction.Redact(sp, args),
-                    RepositoryUrl.Normalize(GitRemote.UrlOf(Directory.GetCurrentDirectory())) ?? string.Empty, hookCommand: "sentinel-codex-hook", keepOnPc: keepOnPc));
+                    repository ?? RepositoryUrl.Normalize(GitRemote.UrlOf(Directory.GetCurrentDirectory())) ?? string.Empty, hookCommand: "sentinel-codex-hook", keepOnPc: keepOnPc));
                 break;
                 // None / InMemory: AddAISentinel auto-registers InMemoryApprovalStore when bindings
                 // carry an ApprovalSpec.

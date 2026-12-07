@@ -81,6 +81,41 @@ public sealed class StrictModeApprovalTests : IDisposable
         }
     }
 
+    // The request names the repository the strict mode check judged, not one read again from the git remote, so the check and the
+    // request cannot disagree when the remote changes during the call (#734).
+    [Theory]
+    [InlineData("claude")]
+    [InlineData("copilot")]
+    [InlineData("codex")]
+    public async Task Issue734_an_approval_request_names_the_repository_the_strict_mode_check_judged(string cli)
+    {
+        var folder = RepositoryTestSupport.Repo(_root, "other", "https://github.com/acme/other.git");
+        Directory.SetCurrentDirectory(folder);
+        var config = AI.Sentinel.Approvals.Configuration.ApprovalConfigLoader.Parse(
+            System.Text.Json.JsonDocument.Parse("""{ "backend": "http", "tools": { "Bash": { "role": "Ops" } } }""").RootElement);
+        var channel = new RecordingChannel();
+        await using var provider = cli switch
+        {
+            "copilot" => AI.Sentinel.Copilot.Cli.Program.BuildProvider(null, config, approvalChannel: channel, approvalRepository: "github.com/acme/judged"),
+            "codex" => AI.Sentinel.Codex.Cli.Program.BuildProvider(null, config, approvalChannel: channel, approvalRepository: "github.com/acme/judged"),
+            _ => AI.Sentinel.ClaudeCode.Cli.Program.BuildProvider(null, config, approvalChannel: channel, approvalRepository: "github.com/acme/judged"),
+        };
+        var store = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<AI.Sentinel.Approvals.IApprovalStore>(provider);
+
+        _ = await store.EnsureRequestAsync(
+            new Caller("hook"), new AI.Sentinel.Approvals.ApprovalSpec { PolicyName = "p" },
+            new AI.Sentinel.Approvals.ApprovalContext("Bash", default, null), TestContext.Current.CancellationToken);
+
+        Assert.Equal("github.com/acme/judged", channel.LastRepository);
+    }
+
+    private sealed record Caller(string Id) : ZeroAlloc.Authorization.ISecurityContext
+    {
+        public IReadOnlySet<string> Roles { get; } = new HashSet<string>(StringComparer.Ordinal);
+
+        public IReadOnlyDictionary<string, string> Claims { get; } = new Dictionary<string, string>(StringComparer.Ordinal);
+    }
+
     private async Task<(int Exit, string Output)> RunAsync(string cli, string folder)
     {
         Directory.SetCurrentDirectory(folder);
@@ -106,8 +141,11 @@ public sealed class StrictModeApprovalTests : IDisposable
 
         public int Requests => Volatile.Read(ref _requests);
 
+        public string? LastRepository { get; private set; }
+
         public Task<ApprovalChannelReply> EnsureAsync(ApprovalRequestWire request, CancellationToken ct)
         {
+            LastRepository = request.Repository;
             Interlocked.Increment(ref _requests);
             return Task.FromResult(new ApprovalChannelReply(
                 ApprovalChannelStatus.Ok, new ApprovalStateWire { Id = "req-1", State = ApprovalWireStates.Pending }));
