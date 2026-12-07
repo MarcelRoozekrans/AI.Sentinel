@@ -15,12 +15,12 @@ A working host is in [`samples/AI.Sentinel.ServerSample`](https://github.com/Mar
 
 | Part | Where | Does |
 |---|---|---|
-| Server host | your ASP.NET Core app | Serves profiles, session control, the dashboard and the audit export |
+| Server host | your ASP.NET Core app | Serves profiles, session control, the approval server, the event intake, the dashboard and the audit export |
 | Policy folder | a folder on the server, filled from git | The only source of policy and node configuration. No endpoint accepts either |
 | Identity provider | yours: Keycloak, Entra ID or any OIDC provider with the device authorization grant | Signs developers in and puts their groups in the token |
 | Plugin | each developer's PC: `sentinel-hook` or `sentinel-copilot-hook` | Signs in, holds the signed profile, applies pauses |
 
-Three other parts of the server are optional and have their own sections: the [event endpoints](./claude-code#events-and-the-decision-log-server-part) that receive events from developer machines, which the resident process [forwards](./claude-code#forward-events-to-the-server), the [approval server](./claude-code#approvals-decided-on-the-server) that takes approval requests over HTTP, and the [per-team visibility](./claude-code#events-and-the-decision-log-server-part) of those events, set per node in `nodes.json`. This page does not rely on them. Without the approval server, approvals reach the dashboard through whatever `IApprovalStore` the host registers; the sample uses `InMemoryApprovalStore`.
+The host also maps two parts that the hooks call: the [approval server](./claude-code#approvals-decided-on-the-server), where a hook with the `http` approval backend raises its requests, and the [event endpoints](./claude-code#events-and-the-decision-log-server-part), which receive the events the resident process [forwards](./claude-code#forward-events-to-the-server) and serve the blocked calls and the audit trail. Without them a hook's approval request gets `404` and is denied, and its events are refused and stay queued on the PC. The [per-team visibility](./claude-code#events-and-the-decision-log-server-part) of the events is optional, set per node in `nodes.json`.
 
 ## 1. Host the server in an ASP.NET Core app
 
@@ -40,6 +40,7 @@ Pin real versions in your project. Then register and map:
 var builder = WebApplication.CreateBuilder(args);
 var signingKey = builder.Configuration["Sentinel:SigningKey"]!;   // section 2
 var policyPath = builder.Configuration["Sentinel:PolicyPath"]!;   // section 3
+var pseudonymKey = builder.Configuration["Sentinel:PseudonymKey"]!; // section 2
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(o =>
@@ -53,6 +54,7 @@ builder.Services.AddAuthorization(o =>
 {
     o.AddPolicy("AISentinelDeveloper", p => p.RequireAuthenticatedUser());
     o.AddPolicy("AISentinelAdminAudit", p => p.RequireAuthenticatedUser());
+    o.AddPolicy("AISentinelEvents", p => p.RequireAuthenticatedUser());
 });
 
 builder.Services.AddAISentinel();
@@ -62,6 +64,8 @@ builder.Services.AddAISentinelAdminAudit(o =>
     o.SigningKey = signingKey;
     o.Organisation = "acme";
 });
+builder.Services.AddAISentinelApprovalServer();
+builder.Services.AddAISentinelServerEvents(o => o.PseudonymKey = pseudonymKey);
 builder.Services.AddAISentinelPolicyFolder(o =>
 {
     o.Path = policyPath;
@@ -73,15 +77,19 @@ builder.Services.AddAISentinelPolicyFolder(o =>
 var app = builder.Build();
 app.UseAuthentication();
 app.UseAuthorization();
-app.MapAISentinel("/ai-sentinel").RequireAuthorization();   // dashboard with approve and deny
+app.MapAISentinel("/ai-sentinel/dashboard").RequireAuthorization();   // dashboard with approve and deny
 app.MapAISentinelPolicyServer();                             // profile-keys, profile, node-map
 app.MapAISentinelSessionControl();                           // pause, release, list, events
+app.MapAISentinelApprovalServer();                           // approval requests from the hooks
+app.MapAISentinelServerEvents();                             // event intake, blocked calls, audit trail
 app.MapAISentinelAdminAudit();                               // audit export
 app.Run();
 ```
 
 - `AddAISentinelPolicyFolder` needs `AddAISentinelAdminAudit`: a publish and a rejected publish are written to that log. `MapAISentinelSessionControl` needs both.
-- The two policy names are the defaults of `PolicyFolderOptions.PolicyName` and `AdminAuditOptions.PolicyName`. The host defines them, and the organisation is passed as the resource. `RequireAuthenticatedUser` is enough when your provider only issues tokens for your organisation; add a claim requirement when it serves several. What a user may do then comes from the role bindings in section 5.
+- The dashboard has its own prefix, `/ai-sentinel/dashboard`. Mapped at `/ai-sentinel`, its page `/ai-sentinel/approvals/{id}` would collide with `GET /ai-sentinel/approvals/{id}` of the approval server, which the hooks call at that path.
+- `AddAISentinelApprovalServer` and `AddAISentinelServerEvents` keep approval requests and events in memory, so they end when the server restarts. The events need a pseudonym key, which replaces identities with codes (section 2).
+- The three policy names are the defaults of `PolicyFolderOptions.PolicyName`, `AdminAuditOptions.PolicyName` and `ServerEventOptions.PolicyName`. The host defines them, and the organisation is passed as the resource. `RequireAuthenticatedUser` is enough when your provider only issues tokens for your organisation; add a claim requirement when it serves several. What a user may do then comes from the role bindings in section 5.
 - The host runs `opa` in a child process to compile policy. Put the `opa` executable on the `PATH` of the image, or set `Sentinel:OpaPath`.
 - **The dashboard and its approve and deny accept any signed-in user that the authorization on the `MapAISentinel` group lets in.** No `PolicyName` applies to them. A parameterless `RequireAuthorization()` uses the default policy, so pass a named policy of your own, for example `RequireAuthorization("Approvers")` with a policy that needs an approver group claim, to limit who approves. Approve and deny without a signed-in user return `401`.
 - Pauses and the audit log are kept in memory, so they end when the server restarts. Export the audit log on a schedule (section 8).
@@ -104,6 +112,14 @@ env:
 ```
 
 Do not put it in `appsettings.json` or in the image. The sample throws at startup when it is missing, and the policy folder registration throws when the key is first needed.
+
+The event endpoints need a second secret, `Sentinel:PseudonymKey`, which replaces the identity of each developer in an event with a code. Make it the same way and keep it apart from the server's stores; the sample throws at startup when it is missing:
+
+```yaml
+  - name: Sentinel__PseudonymKey
+    valueFrom:
+      secretKeyRef: { name: ai-sentinel-pseudonym-key, key: key }
+```
 
 **Rotation.** Set the new seed as `Sentinel:SigningKey` and the old one as `Sentinel:PreviousSigningKey`. Profiles then carry the endorsement of the old key for the new one, so a plugin that pinned the old key accepts the new one. The audit export is signed with the current key only, so verify an older export with the key that was current when it was made: `sentinel audit-verify` takes `--public-key` more than once.
 
@@ -202,14 +218,15 @@ Without these variables the plugin does not sign in and does not open a connecti
 
 ## 7. Approve, deny, pause and release
 
-Approve and deny go through the dashboard of the host, at `/ai-sentinel`, or its two endpoints. The host in section 1 accepts bearer tokens only, so a browser that opens `/ai-sentinel` without one gets `401`, not a sign-in page, and the plugin sign-in does not give the browser a session. To use the dashboard page in a browser, add a browser sign-in to the host, such as cookie authentication with OpenID Connect against the same provider. Without one, use the two endpoints.
-
-The sample starts with an empty `InMemoryApprovalStore` and adds no request to it, so there is nothing to approve until one arrives. `$ID` below is the id of a request that your host adds to its `IApprovalStore`. If the host also maps the [approval server](./claude-code#approvals-decided-on-the-server) with `AddAISentinelApprovalServer` and `MapAISentinelApprovalServer`, a hook opens its request in that server's own store, which is not the `IApprovalStore`. The dashboard routes cannot decide such a request; decide it through the approval server's routes under `/ai-sentinel/approvals`. The sample does not map the approval server. The commands below use the dashboard routes with an id from `IApprovalStore`:
+A hook with the `http` approval backend raises its request on the approval server. List the requests you may decide, then approve or deny one by its id. An administrator, or the team lead of the node that owns the repository, decides; nobody decides their own request:
 
 ```bash
-curl -X POST -H "Authorization: Bearer $TOKEN" https://sentinel.example.com/ai-sentinel/api/approvals/$ID/approve
-curl -X POST -H "Authorization: Bearer $TOKEN" -d "reason=not needed" https://sentinel.example.com/ai-sentinel/api/approvals/$ID/deny
+curl -H "Authorization: Bearer $TOKEN" https://sentinel.example.com/ai-sentinel/approvals                       # pending requests you may decide
+curl -X POST -H "Authorization: Bearer $TOKEN" https://sentinel.example.com/ai-sentinel/approvals/$ID/approve
+curl -X POST -H "Authorization: Bearer $TOKEN" https://sentinel.example.com/ai-sentinel/approvals/$ID/deny
 ```
+
+The hook acts on the decision when the agent retries the call. The dashboard at `/ai-sentinel/dashboard` decides the requests of the host's own `IApprovalStore`, which the sample registers as an empty `InMemoryApprovalStore`; it does not see the approval server's requests. The host in section 1 accepts bearer tokens only, so a browser that opens the dashboard without one gets `401`. To use it in a browser, add a browser sign-in to the host, such as cookie authentication with OpenID Connect against the same provider.
 
 Pause and release are on the session control endpoints, for a repository on a node you lead:
 
@@ -220,6 +237,13 @@ curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/jso
 
 curl -X POST -H "Authorization: Bearer $TOKEN" https://sentinel.example.com/ai-sentinel/sessions/$SESSION/release   # 204
 curl -H "Authorization: Bearer $TOKEN" https://sentinel.example.com/ai-sentinel/sessions                              # pauses in force
+```
+
+Blocked calls and the audit trail that the hooks sent are read per organisation; a team lead sees the events of their node, and a developer appears as a code, not a name:
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" https://sentinel.example.com/ai-sentinel/events/acme/blocked
+curl -H "Authorization: Bearer $TOKEN" https://sentinel.example.com/ai-sentinel/events/acme/audit
 ```
 
 `until` in the pause body is optional and ends the pause by itself. A pause names a session, never a person. Each approve, deny, pause and release is written to the admin audit log with the channel `web`; a pause is recorded before it takes effect.
@@ -245,8 +269,8 @@ The log is in memory in this version, so export it on a schedule, keep the files
 
 ## Checklist
 
-- [ ] The host calls `AddAISentinelAdminAudit`, `AddAISentinelPolicyFolder`, and maps the policy server, the session control and the audit export.
-- [ ] The signing key is a secret of the deployment, not a file in the image or the repository.
+- [ ] The host calls `AddAISentinelAdminAudit`, `AddAISentinelPolicyFolder`, `AddAISentinelApprovalServer` and `AddAISentinelServerEvents`, and maps the policy server, the session control, the approval server, the event endpoints and the audit export.
+- [ ] The signing key and the pseudonym key are secrets of the deployment, not files in the image or the repository.
 - [ ] The policy folder is a git-sync link of a protected branch, with `nodes.json` at its root.
 - [ ] The provider has a public device-code client, and the access token carries `sub`, the audience and `groups`.
 - [ ] `nodes.json` binds an administrator group and the team lead groups.

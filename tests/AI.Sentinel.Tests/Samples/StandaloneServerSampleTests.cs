@@ -6,6 +6,7 @@ using System.Text.Json;
 using AI.Sentinel.Approvals;
 using AI.Sentinel.AspNetCore;
 using AI.Sentinel.AspNetCore.PolicyFolder;
+using AI.Sentinel.ClaudeCode.ServerApprovals;
 using AI.Sentinel.ClaudeCode.Policy.Rego;
 using AI.Sentinel.ServerSample;
 using AI.Sentinel.Tests.AspNetCore.PolicyFolder;
@@ -44,8 +45,8 @@ public sealed class StandaloneServerSampleTests
             var toApprove = await PendingAsync(store, "alice", ct);
             var toDeny = await PendingAsync(store, "carol", ct);
 
-            Assert.Equal(HttpStatusCode.OK, (await SendAsync(client, HttpMethod.Post, $"/ai-sentinel/api/approvals/{toApprove}/approve", "ops-bob", "", ct: ct)).StatusCode);
-            Assert.Equal(HttpStatusCode.OK, (await SendAsync(client, HttpMethod.Post, $"/ai-sentinel/api/approvals/{toDeny}/deny", "ops-bob", "", ct: ct)).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await SendAsync(client, HttpMethod.Post, $"/ai-sentinel/dashboard/api/approvals/{toApprove}/approve", "ops-bob", "", ct: ct)).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await SendAsync(client, HttpMethod.Post, $"/ai-sentinel/dashboard/api/approvals/{toDeny}/deny", "ops-bob", "", ct: ct)).StatusCode);
 
             var pause = await SendAsync(client, HttpMethod.Post, "/ai-sentinel/sessions/s-1/pause", "lead-dan", "leads",
                 $$"""{"repository": "{{Widgets}}", "reason": "check the last commands"}""", ct);
@@ -70,6 +71,75 @@ public sealed class StandaloneServerSampleTests
         }
     }
 
+    // #736: the sample serves what the hooks call. A request sent as the resident process's ApprovalServerClient sends it is listed,
+    // approved and read back, and an event batch sent as its EventForwarder sends it is accepted and served by the read endpoints.
+    [Fact]
+    public async Task Issue736_Sample_ServesTheApprovalServerAndTheEventIntakeTheHooksCall()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var folder = new PolicyFolderFixture();
+        folder.Write("v1");
+        folder.LinkTo("v1");
+        var app = BuildSample(folder);
+        await app.StartAsync(ct);
+        var dir = AI.Sentinel.Tests.ClaudeCode.Resident.ResidentTestSupport.NewDir();
+        try
+        {
+            await WaitForPolicyAsync(app, ct);
+            using var developer = As(app, "dev-ann", "");
+
+            var approvals = new ApprovalServerClient(developer);
+            var opened = await approvals.EnsureAsync(
+                new ApprovalRequestWire { Repository = Widgets, Policy = "deploy", Tool = "Bash", GrantSeconds = 900 }, ct);
+            Assert.Equal(ApprovalChannelStatus.Ok, opened.Status);
+            var id = opened.State!.Id;
+            var listed = await (await SendAsync(app.GetTestClient(), HttpMethod.Get, "/ai-sentinel/approvals", "lead-dan", "leads", ct: ct)).Content.ReadAsStringAsync(ct);
+            Assert.Contains(id, listed, StringComparison.Ordinal);
+            Assert.Equal(HttpStatusCode.OK, (await SendAsync(app.GetTestClient(), HttpMethod.Post, $"/ai-sentinel/approvals/{id}/approve", "lead-dan", "leads", ct: ct)).StatusCode);
+            var read = await approvals.GetAsync(id, ct);
+            Assert.Equal(ApprovalChannelStatus.Ok, read.Status);
+            Assert.Equal("active", read.State!.State, ignoreCase: true);
+
+            var db = Path.Combine(dir, "audit.db");
+            await using (var store = new AI.Sentinel.Sqlite.SqliteAuditStore(new AI.Sentinel.Sqlite.SqliteAuditStoreOptions { DatabasePath = db }))
+            {
+                var denial = new AI.Sentinel.ClaudeCode.OutcomeDecision(AI.Sentinel.ClaudeCode.DecisionOutcome.Deny, "recursive delete", ["organisation"]);
+                var entry = AI.Sentinel.ClaudeCode.OutcomeAudit.Entry(denial, "s-1");
+                await store.AppendAsync(entry with { ToolKind = "shell", Node = "team-a", Source = "claude-code" }, ct);
+            }
+
+            var forwarder = new AI.Sentinel.ClaudeCode.Events.EventForwarder(
+                new AI.Sentinel.ClaudeCode.Events.SqliteAuditSource(db), new AI.Sentinel.ClaudeCode.Events.EventCursor(dir), developer,
+                new Uri(developer.BaseAddress!, "ai-sentinel/events/ingest"), () => "acme", _ => false);
+            var sent = await forwarder.ForwardAsync(ct);
+            Assert.False(sent.Failed);
+            Assert.Equal(1, sent.Sent);
+
+            var blocked = await SendAsync(app.GetTestClient(), HttpMethod.Get, "/ai-sentinel/events/acme/blocked", "sec-eve", "sec", ct: ct);
+            Assert.Equal(HttpStatusCode.OK, blocked.StatusCode);
+            Assert.Contains("\"deny\"", await blocked.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
+            var audit = await SendAsync(app.GetTestClient(), HttpMethod.Get, "/ai-sentinel/events/acme/audit", "sec-eve", "sec", ct: ct);
+            Assert.Equal(HttpStatusCode.OK, audit.StatusCode);
+            Assert.Contains("\"shell\"", await audit.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
+        }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            AI.Sentinel.Tests.ClaudeCode.Resident.ResidentTestSupport.Delete(dir);
+            await app.StopAsync(ct);
+            await app.DisposeAsync();
+        }
+    }
+
+    // A client of the test server that signs every request in as user, as the bearer handler of the resident process does.
+    private static HttpClient As(WebApplication app, string user, string groups)
+    {
+        var client = app.GetTestServer().CreateClient();
+        client.DefaultRequestHeaders.Add("X-User", user);
+        client.DefaultRequestHeaders.Add("X-Groups", groups);
+        return client;
+    }
+
     private static WebApplication BuildSample(PolicyFolderFixture folder)
     {
         // The default host watches appsettings.json for changes. Every inotify instance of the user is spoken for on a busy
@@ -77,7 +147,7 @@ public sealed class StandaloneServerSampleTests
         Environment.SetEnvironmentVariable("DOTNET_USE_POLLING_FILE_WATCHER", "true");
         var seed = Convert.ToBase64String(new byte[32].Select((_, i) => (byte)(i + 1)).ToArray());
         return ServerSampleApp.Build(
-            [$"--Sentinel:SigningKey={seed}", $"--Sentinel:PolicyPath={folder.Folder}", "--Sentinel:Organisation=acme"],
+            [$"--Sentinel:SigningKey={seed}", $"--Sentinel:PolicyPath={folder.Folder}", "--Sentinel:Organisation=acme", $"--Sentinel:PseudonymKey={seed}"],
             builder =>
             {
                 builder.WebHost.UseTestServer();
