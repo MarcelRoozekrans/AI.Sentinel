@@ -20,10 +20,13 @@ namespace AI.Sentinel.ClaudeCode.ServerApprovals;
 /// <param name="repository">The normalised git remote of the working directory, or empty outside git.</param>
 /// <param name="time">The clock of the wait.</param>
 /// <param name="pollInterval">How often <see cref="WaitForDecisionAsync"/> asks the server again.</param>
+/// <param name="keepOnPc">True in strict repository mode when nothing of the call may leave the PC: no node owns the repository, or the
+/// hook cannot tell because the node map is missing or unreadable. Every request is then denied here with
+/// <see cref="StrictModeReason"/> and none is sent (#734).</param>
 /// <param name="hookCommand">The command of the hook that asks, which the sign-in denial tells the developer to run (#733).</param>
 internal sealed class HttpApprovalStore(
     IApprovalChannel? channel, Func<JsonElement, JsonElement?> redact, string repository, TimeProvider? time = null, TimeSpan? pollInterval = null,
-    string hookCommand = "sentinel-hook") : IApprovalStore
+    string hookCommand = "sentinel-hook", bool keepOnPc = false) : IApprovalStore
 {
     /// <summary>Stands for a tool input that could not be redacted.</summary>
     internal const string WithheldInput = "[withheld by AI.Sentinel: the tool input could not be redacted]";
@@ -34,6 +37,11 @@ internal sealed class HttpApprovalStore(
     /// <summary>The denial when the server needs a sign-in, naming the command of the hook that asked.</summary>
     internal static string SignInNeededReason(string hookCommand = "sentinel-hook") =>
         $"You are not signed in to the AI.Sentinel approval server, so this call is denied. Run {hookCommand} --sign-in and try again.";
+
+    internal const string StrictModeReason =
+        "AI.Sentinel sends no approval request for this call: strict repository mode keeps it on this PC because no node owns the repository, " +
+        "or because the node map that says which node does is missing or cannot be read. This call is denied. If the repository should belong " +
+        "to a node, ask a policy owner to assign it; if it does, check the connection to the server so the node map can refresh.";
 
     internal const string RefusedReason = "The AI.Sentinel approval server refused the approval request, so this call is denied.";
 
@@ -50,6 +58,11 @@ internal sealed class HttpApprovalStore(
     {
         ArgumentNullException.ThrowIfNull(spec);
         ArgumentNullException.ThrowIfNull(context);
+        if (keepOnPc)
+        {
+            return Denied(StrictModeReason);
+        }
+
         if (channel is null)
         {
             return Denied(OffReason);

@@ -111,6 +111,60 @@ public sealed partial class HttpApprovalStoreTests
 
     private const string HttpConfig = """{ "backend": "http", "tools": { "Bash": { "role": "Ops" } } }""";
 
+    // Copilot names its shell tool bash.
+    private const string CopilotHttpConfig = """{ "backend": "http", "tools": { "bash": { "role": "Ops" } } }""";
+
+    private static async Task<(int Exit, string Stderr)> CopilotPreToolUseAsync()
+    {
+        var stdin = new StringReader("""{"sessionId":"s","toolName":"bash","toolArgs":{"command":"kubectl apply -f prod.yaml"}}""");
+        var stdout = new StringWriter();
+        var stderr = new StringWriter();
+        var exit = await AI.Sentinel.Copilot.Cli.Program.RunAsync(["pre-tool-use"], stdin, stdout, stderr, embeddingGenerator: null);
+        return (exit, stdout + "\n" + stderr);
+    }
+
+    [Fact]
+    public async Task Issue734_the_copilot_hook_with_the_http_backend_and_no_resident_process_denies_the_call_as_unreachable()
+    {
+        using var _ = Environment_(CopilotHttpConfig, residentDir: null);
+
+        var (_, output) = await CopilotPreToolUseAsync();
+
+        Assert.Contains("\"decision\":\"Block\"", output, StringComparison.Ordinal);
+        Assert.Contains("unreachable", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Issue734_the_copilot_hook_with_the_http_backend_blocks_until_the_server_approves_and_then_lets_the_retry_through()
+    {
+        await StartAsync();
+        var dir = ResidentTestSupport.NewDir();
+        try
+        {
+            await using var resident = new HostedResident(dir, approvals: new ApprovalServerClient(Dave()));
+            await resident.WaitUntilListeningAsync();
+            using var _ = Environment_(CopilotHttpConfig, residentDir: dir);
+
+            var (_, first) = await CopilotPreToolUseAsync();
+            Assert.Contains("\"decision\":\"Block\"", first, StringComparison.Ordinal);
+            Assert.Contains("Approval required to invoke tool 'bash'", first, StringComparison.Ordinal);
+
+            var request = Assert.Single((await Root().GetFromJsonAsync(Path, ApprovalWireJsonContext.Default.ApprovalListWire, Ct))!.Requests);
+            Assert.Equal("bash", request.Tool);
+            Assert.Contains("kubectl apply", request.Args!.Value.GetProperty("command").GetString(), StringComparison.Ordinal);
+            await DecideAsync(Root(), request.Id, "approve");
+
+            var (second, secondOutput) = await CopilotPreToolUseAsync();
+            Assert.Equal(0, second);
+            Assert.DoesNotContain("\"decision\":\"Block\"", secondOutput, StringComparison.Ordinal);
+            Assert.DoesNotContain("Approval required", secondOutput, StringComparison.Ordinal);
+        }
+        finally
+        {
+            ResidentTestSupport.Delete(dir);
+        }
+    }
+
     private static async Task<(int Exit, string Stderr)> PreToolUseAsync(string cli = "claude")
     {
         var stdin = new StringReader("""{"session_id":"s","tool_name":"Bash","tool_input":{"command":"kubectl apply -f prod.yaml"}}""");
@@ -201,7 +255,7 @@ public sealed partial class HttpApprovalStoreTests
     }
 
     [Fact]
-    public async Task The_other_hook_tools_refuse_the_http_backend_instead_of_serving_it_from_memory()
+    public async Task The_mcp_proxy_refuses_the_http_backend_instead_of_serving_it_from_memory()
     {
         using var _ = Environment_(HttpConfig, residentDir: null);
         var stderr = new StringWriter();
@@ -210,9 +264,6 @@ public sealed partial class HttpApprovalStoreTests
 
         Assert.True(configError);
         Assert.Null(provider);
-        Assert.Contains("only sentinel-hook supports", stderr.ToString(), StringComparison.Ordinal);
-        Assert.Throws<InvalidOperationException>(() => AI.Sentinel.Copilot.Cli.Program.BuildProvider(
-            embeddingGenerator: null,
-            approvalConfig: AI.Sentinel.Approvals.Configuration.ApprovalConfigLoader.Parse(System.Text.Json.JsonDocument.Parse(HttpConfig).RootElement)));
+        Assert.Contains("which sentinel-mcp does not support", stderr.ToString(), StringComparison.Ordinal);
     }
 }
