@@ -643,7 +643,7 @@ public static class Program
                 break;
             case ApprovalBackendKind.Http:
                 // The request names the repository the strict mode check judged, so the two cannot disagree (#734).
-            // The server decides (#662). The hook reaches it through the resident process only; without one every call that needs
+                // The server decides (#662). The hook reaches it through the resident process only; without one every call that needs
                 // approval is denied as unreachable. The tool input is redacted before it leaves the PC.
                 services.AddSingleton<IApprovalStore>(sp => new HttpApprovalStore(
                     approvalChannel, args => ApprovalArgsRedaction.Redact(sp, args),
