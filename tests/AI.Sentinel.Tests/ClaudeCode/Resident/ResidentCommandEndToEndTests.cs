@@ -49,6 +49,12 @@ public sealed class ResidentCommandEndToEndTests
         var server = new Uri(app.Urls.First() + "/");
         var dir = ResidentTestSupport.NewDir();
         var db = Path.Combine(dir, "audit.db");
+        // Every inherited SENTINEL_ variable is cleared first, in any case as Windows reads names, so the developer's own settings
+        // cannot change what the resident process does here; EnvironmentScope restores them.
+        var inherited = Environment.GetEnvironmentVariables().Keys.Cast<string>()
+            .Where(k => k.StartsWith("SENTINEL_", StringComparison.OrdinalIgnoreCase))
+            .Select(k => (k, (string?)null));
+        using var cleared = new EnvironmentScope([.. inherited]);
         using var env = new EnvironmentScope(
             (ResidentSettings.EnableVariable, "on"), (ResidentSettings.DirectoryVariable, dir), (ResidentSettings.BudgetVariable, "2000"),
             (SignInSettings.ServerVariable, server.AbsoluteUri), (SignInSettings.IssuerVariable, server.AbsoluteUri),
