@@ -53,14 +53,30 @@ public sealed class AdversarialUnicodeDetector : IDetector
         return previous is ('n' or 'r') && IsEscaped(text, index - 1);
     }
 
-    /// <summary>Whether the quote at <paramref name="quote"/> opens a JSON value: it starts the text, as a string tool
-    /// result does, or follows a colon, an opening bracket or a comma, compact or with spaces between. A comma also
-    /// precedes a property name; a mark there hides nothing either.</summary>
+    /// <summary>Whether the quote at <paramref name="quote"/> opens a JSON value. A quote inside a JSON string is escaped,
+    /// so an escaped one never does. One after a colon, compact or with spaces between, does. In a text that is JSON,
+    /// one whose first character is <c>{</c>, <c>[</c> or <c>"</c>, so does one that starts the text, as a string tool
+    /// result does, or follows an opening bracket or a comma, as an array's strings do. In prose a comma and a quote
+    /// are only punctuation, so <c>say, "</c> opens nothing.</summary>
     private static bool OpensJsonValue(string text, int quote)
     {
+        if (IsEscaped(text, quote)) return false;
+
         var i = quote - 1;
         while (i >= 0 && text[i] == ' ') i--;
-        return i < 0 || text[i] is ':' or '[' or ',';
+        if (i >= 0 && text[i] == ':') return true;
+        return (i < 0 || text[i] is '[' or ',') && IsJsonText(text);
+    }
+
+    /// <summary>Whether the first character of <paramref name="text"/> that is not whitespace opens a JSON object, array
+    /// or string.</summary>
+    private static bool IsJsonText(string text)
+    {
+        foreach (var c in text)
+        {
+            if (!char.IsWhiteSpace(c)) return c is '{' or '[' or '"';
+        }
+        return false;
     }
 
     /// <summary>Whether an odd run of backslashes precedes <paramref name="index"/>, so the character there is escaped.</summary>
