@@ -283,6 +283,31 @@ public static class HookPipelineRunner
         }
     }
 
+    /// <summary>
+    /// The text a scan judges for a tool input or output that arrives as JSON: every name and string written as the
+    /// characters it holds, as <see cref="RunToolResultAsync"/> renders a result it redacts. The raw JSON keeps
+    /// escapes, so a zero-width character sent as <c>​</c> would reach the detectors as six ASCII characters.
+    /// </summary>
+    /// <remarks>An escape that does not decode, such as a lone surrogate, makes the element unreadable as strings. It
+    /// is then judged as its raw text with every non-ASCII escape decoded, so the other characters are still seen;
+    /// the unpaired surrogate stays escaped.</remarks>
+    internal static string ScanText(JsonElement element)
+    {
+        if (element.ValueKind == JsonValueKind.Undefined)
+        {
+            return string.Empty;
+        }
+
+        try
+        {
+            return HostContent.FromJson(element).ScanText();
+        }
+        catch (InvalidOperationException)
+        {
+            return SentinelContext.WithNonAsciiUnescaped(element.GetRawText());
+        }
+    }
+
     /// <summary>A JSON string element holding <paramref name="text"/>, built without reflection.</summary>
     internal static JsonElement JsonString(string text)
     {

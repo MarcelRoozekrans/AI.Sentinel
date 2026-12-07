@@ -251,6 +251,45 @@ public class HookAdapterTests
         Assert.Equal(expected, output.Decision);
     }
 
+    // #775: the hook input keeps a tool's zero-width characters as JSON escapes. With redaction off the output, and in
+    // both modes the input, was scanned as raw JSON, so SEC-24 read the six characters \u200b and found nothing.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PostToolUse_EscapedZeroWidthInToolOutput_IsDetected_Issue775(bool redact)
+    {
+        var (adapter, _) = BuildAdapterWithAudit(new HookConfig { RedactToolResults = redact });
+        var input = new HookInput
+        {
+            SessionId = "sess-775",
+            ToolName = "Read",
+            ToolInput = Json("""{"file_path":"/a/n.txt"}"""),
+            ToolResponse = Json("""{"content":"hidden\u200b\u200b\u200bpayload"}"""),
+        };
+
+        var output = await adapter.HandleAsync(HookEvent.PostToolUse, input, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HookDecision.Block, output.Decision);
+        Assert.Contains("SEC-24", output.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task PreToolUse_EscapedZeroWidthInToolInput_IsDetected_Issue775()
+    {
+        var (adapter, _) = BuildAdapterWithAudit();
+        var input = new HookInput
+        {
+            SessionId = "sess-775",
+            ToolName = "Bash",
+            ToolInput = Json("""{"command":"echo hidden\u200b\u200b\u200bpayload"}"""),
+        };
+
+        var output = await adapter.HandleAsync(HookEvent.PreToolUse, input, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HookDecision.Block, output.Decision);
+        Assert.Contains("SEC-24", output.Reason, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task PostToolUse_OptIn_SecretRedactedAndAllowed()
     {

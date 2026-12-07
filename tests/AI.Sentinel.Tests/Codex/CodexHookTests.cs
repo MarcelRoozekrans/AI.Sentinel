@@ -129,6 +129,20 @@ public class CodexHookTests : IDisposable
         Assert.False(wire.RootElement.TryGetProperty("hookSpecificOutput", out _));
     }
 
+    // #775: Codex never redacts, so its tool output took the raw-JSON scan, where the escape \u200b hid from SEC-24.
+    [Fact]
+    public async Task A_tool_result_with_escaped_zero_width_characters_is_blocked_Issue775()
+    {
+        var (exit, stdout, _) = await RunAsync(
+            "post-tool-use",
+            """{"session_id":"cx-775","tool_name":"Bash","tool_input":{"command":"cat notes"},"tool_response":{"content":"hidden\u200b\u200b\u200bpayload"}}""");
+
+        Assert.Equal(0, exit);
+        using var wire = JsonDocument.Parse(stdout);
+        Assert.Equal("block", wire.RootElement.GetProperty("decision").GetString());
+        Assert.Contains("SEC-24", wire.RootElement.GetProperty("reason").GetString(), StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task A_tool_result_is_never_redacted_because_Codex_cannot_replace_it()
     {

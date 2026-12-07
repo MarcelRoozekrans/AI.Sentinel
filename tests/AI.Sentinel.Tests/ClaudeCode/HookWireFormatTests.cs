@@ -225,6 +225,29 @@ public class HookWireFormatTests
             HookPipelineRunner.WithheldOutput(response, "r").GetRawText());
     }
 
+    // #775: a scan reads a tool input or output as the strings it holds, never with JSON escapes such as \u200b.
+    [Fact]
+    public void ScanText_DecodesEscapedStrings()
+    {
+        var output = JsonDocument.Parse("""{"content":"a\u200bb","n":1}""").RootElement;
+
+        Assert.Equal("{\"content\": \"a\u200Bb\", \"n\": 1}", HookPipelineRunner.ScanText(output));
+    }
+
+    // An escape that does not decode makes the strings unreadable; the other escapes are still decoded, and the
+    // unpaired surrogate stays escaped.
+    [Fact]
+    public void ScanText_LoneSurrogate_StillDecodesOtherEscapes()
+    {
+        var output = JsonDocument.Parse("""{"content":"a\u200bb\ud800"}""").RootElement;
+
+        Assert.Equal("{\"content\":\"a\u200Bb\\ud800\"}", HookPipelineRunner.ScanText(output));
+    }
+
+    [Fact]
+    public void ScanText_Undefined_IsEmpty()
+        => Assert.Equal("", HookPipelineRunner.ScanText(default));
+
     // Live check: a Bash response's empty stderr stays empty, or Claude Code shows the notice twice.
     [Fact]
     public void WithheldOutput_BashShape_NoticeOnceEmptyStderrKept()
