@@ -31,6 +31,7 @@ public sealed class StrictModeForwarderTests : IDisposable
     [Theory]
     [InlineData("claude-code")]
     [InlineData("copilot")]
+    [InlineData("codex")]
     public async Task A_prompt_in_an_unowned_repository_is_recorded_locally_and_not_forwarded(string cli)
     {
         var run = await RunAsync(cli, Prompt(cli), CachedMap());
@@ -42,6 +43,7 @@ public sealed class StrictModeForwarderTests : IDisposable
     [Theory]
     [InlineData("claude-code")]
     [InlineData("copilot")]
+    [InlineData("codex")]
     public async Task An_internal_error_in_an_unowned_repository_is_recorded_locally_and_not_forwarded(string cli)
     {
         var approvals = Path.Combine(_root, "approvals.json");
@@ -57,6 +59,7 @@ public sealed class StrictModeForwarderTests : IDisposable
     [Theory]
     [InlineData("claude-code")]
     [InlineData("copilot")]
+    [InlineData("codex")]
     public async Task An_outcome_in_an_unowned_repository_is_recorded_locally_and_not_forwarded(string cli)
     {
         // Not signed in: the fail mode decides the call, and the decision carries an outcome that is audited on its own.
@@ -70,6 +73,7 @@ public sealed class StrictModeForwarderTests : IDisposable
     [Theory]
     [InlineData("claude-code")]
     [InlineData("copilot")]
+    [InlineData("codex")]
     public async Task A_prompt_in_an_owned_repository_is_forwarded(string cli)
     {
         var run = await RunAsync(cli, Prompt(cli), CachedMap(), repository: "owned");
@@ -81,6 +85,7 @@ public sealed class StrictModeForwarderTests : IDisposable
     [Theory]
     [InlineData("claude-code")]
     [InlineData("copilot")]
+    [InlineData("codex")]
     public async Task With_strict_mode_off_a_prompt_in_an_unowned_repository_is_forwarded(string cli)
     {
         var run = await RunAsync(cli, Prompt(cli), CachedMap(), (RepositoryScope.StrictVariable, "off"));
@@ -92,6 +97,7 @@ public sealed class StrictModeForwarderTests : IDisposable
     [Theory]
     [InlineData("claude-code")]
     [InlineData("copilot")]
+    [InlineData("codex")]
     public async Task With_a_server_and_no_node_map_nothing_is_forwarded(string cli)
     {
         var run = await RunAsync(cli, Prompt(cli), map: null);
@@ -103,6 +109,7 @@ public sealed class StrictModeForwarderTests : IDisposable
     [Theory]
     [InlineData("claude-code")]
     [InlineData("copilot")]
+    [InlineData("codex")]
     public async Task With_a_node_map_that_cannot_be_read_nothing_is_forwarded(string cli)
     {
         var run = await RunAsync(cli, Prompt(cli), map: null, damageMap: true);
@@ -114,6 +121,7 @@ public sealed class StrictModeForwarderTests : IDisposable
     [Theory]
     [InlineData("claude-code")]
     [InlineData("copilot")]
+    [InlineData("codex")]
     public async Task With_verbose_on_a_map_that_cannot_be_read_is_reported_as_an_audit_problem(string cli)
     {
         var run = await RunAsync(cli, Prompt(cli), map: null, damageMap: true, extra: [("SENTINEL_HOOK_VERBOSE", "1")]);
@@ -125,6 +133,7 @@ public sealed class StrictModeForwarderTests : IDisposable
     [Theory]
     [InlineData("claude-code")]
     [InlineData("copilot")]
+    [InlineData("codex")]
     public async Task Without_a_server_a_prompt_is_forwarded_as_before(string cli)
     {
         var run = await RunAsync(cli, Prompt(cli), map: null, server: false);
@@ -181,6 +190,9 @@ public sealed class StrictModeForwarderTests : IDisposable
         {
             var exit = IsCopilot(cli)
                 ? await AI.Sentinel.Copilot.Cli.Program.RunAsync(
+                    [call.Event], new StringReader(call.Json), new StringWriter(), stderr, new ExactMatchEmbeddingGenerator())
+                : string.Equals(cli, "codex", StringComparison.Ordinal)
+                ? await AI.Sentinel.Codex.Cli.Program.RunAsync(
                     [call.Event], new StringReader(call.Json), new StringWriter(), stderr, new ExactMatchEmbeddingGenerator())
                 : await AI.Sentinel.ClaudeCode.Cli.Program.RunAsync(
                     [call.Event], new StringReader(call.Json), new StringWriter(), stderr, new ExactMatchEmbeddingGenerator());

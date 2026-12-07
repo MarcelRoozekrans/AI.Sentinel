@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using System.Threading.Channels;
 using AI.Sentinel.ClaudeCode.Policy.Repository;
+using AI.Sentinel.ClaudeCode.SignIn;
 using AI.Sentinel.Profiles;
 
 namespace AI.Sentinel.ClaudeCode.Resident;
@@ -224,7 +225,7 @@ internal sealed class ProfileRefresher(
 
     private async Task<NodeMap?> FetchNodeMapAsync(CancellationToken ct)
     {
-        using var response = await http.GetAsync(new Uri(server, NodeMapPath), ct).ConfigureAwait(false);
+        using var response = await http.GetAsync(ServerEndpoints.Resolve(server, NodeMapPath), ct).ConfigureAwait(false);
         if (!response.IsSuccessStatusCode)
         {
             log?.Invoke($"the node map was refused: {(int)response.StatusCode}");
@@ -239,7 +240,7 @@ internal sealed class ProfileRefresher(
     private async Task<bool> FetchProfileAsync(string repository, CancellationToken ct)
     {
         Interlocked.Increment(ref _fetches);
-        using var response = await http.GetAsync(new Uri(server, $"{ProfilePath}?repository={Uri.EscapeDataString(repository)}"), ct).ConfigureAwait(false);
+        using var response = await http.GetAsync(ServerEndpoints.Resolve(server, $"{ProfilePath}?repository={Uri.EscapeDataString(repository)}"), ct).ConfigureAwait(false);
         if (response.StatusCode == HttpStatusCode.NotFound)
         {
             // No node owns the repository any more: nothing to fetch, and the cached profile ages out.

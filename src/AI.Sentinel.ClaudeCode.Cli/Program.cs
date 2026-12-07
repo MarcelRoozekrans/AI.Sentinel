@@ -142,7 +142,7 @@ public static class Program
             return 1;
         }
 
-        // A local Rego policy (SENTINEL_HOOK_POLICY_DIR) judges a PreToolUse; one that cannot be loaded blocks the call.
+        // A local Rego policy (SENTINEL_HOOK_POLICY_DIR) judges a PreToolUse and sets severity outcomes on every event (#735).
         var (policy, resident, callFailMode, blocked) = await OpenPolicyAsync(args, evt, input, hookEnv, policyEngine, residentStart, failMode, config, audit, auditProblems, stderr).ConfigureAwait(false);
         if (blocked is { } blockedExit) return blockedExit;
         using var policyScope = policy;
@@ -152,8 +152,8 @@ public static class Program
         try
         {
             (output, semanticWarning) = await EvaluateAsync(
-                evt, input, WithFindingSink(config, policy), hookEnv, approvalConfig, audit, approvalWarnings, stderr, embeddingGenerator, reviewer, resident).ConfigureAwait(false);
-            output = DecideWithPolicy(policy, resident, evt == HookEvent.PreToolUse ? callFailMode : null, output, input);
+                evt, input, WithFindingSink(config, policy), hookEnv, approvalConfig, audit, approvalWarnings, stderr, embeddingGenerator, reviewer, resident, callScope).ConfigureAwait(false);
+            output = DecideWithPolicy(evt, policy, resident, callFailMode, output, input);
         }
         catch (Exception ex) when (evt == HookEvent.PreToolUse)
         {
@@ -213,7 +213,7 @@ public static class Program
     private static async Task<(HookOutput Output, string? SemanticWarning)> EvaluateAsync(
         HookEvent evt, HookInput input, HookConfig config, Dictionary<string, string?> hookEnv, ApprovalConfig? approvalConfig,
         LocalAuditSession audit, List<string> approvalWarnings, TextWriter stderr, IEmbeddingGenerator<string, Embedding<float>>? embeddingGenerator,
-        IDetectionReviewer? reviewer, ResidentSession? resident)
+        IDetectionReviewer? reviewer, ResidentSession? resident, CallScope callScope)
     {
         // A caller-supplied generator wins; otherwise read SENTINEL_EMBEDDING_* so the hook can do
         // semantic detection at all. A misconfigured setting is reported rather than leaving SEC-01
@@ -243,7 +243,8 @@ public static class Program
             reviewer: reviewer ?? review?.Reviewer, reviewLimits: ReviewLimitsFor(review),
             enableComplianceDetectors: config.EnableComplianceDetectors, detectors: DetectorPresets.Parse(hookEnv.GetValueOrDefault("SENTINEL_HOOK_DETECTORS")),
             maxScanBytes: HookConfig.ParseMaxScanBytes(hookEnv, "SENTINEL_HOOK_MAX_SCAN_BYTES"),
-            approvalChannel: resident is null ? null : new ResidentApprovalChannel(resident.Client));
+            approvalChannel: resident is null ? null : new ResidentApprovalChannel(resident.Client),
+            keepApprovalsOnPc: !callScope.Forwards, approvalRepository: callScope.Scope?.Repository);
         await using var _ = provider.ConfigureAwait(false);
         // Semantic approvals only act on a tool call, so only PreToolUse says they are inert. It goes with the
         // approval warnings: kept off the stderr that carries a block reason, unless verbose.
@@ -438,33 +439,37 @@ public static class Program
             return (policy, resident, callFailMode, null);
         }
 
+        if (evt != HookEvent.PreToolUse)
+        {
+            // As a broken approval config: the error is reported with exit 1, which the CLI does not treat as a block.
+            await stderr.WriteAsync($"Failed to load the policy '{folder}': {error.Message}\n").ConfigureAwait(false);
+            return (null, resident, callFailMode, 1);
+        }
+
         var exit = await BlockOnInternalErrorAsync(
             args, input.ToolName, input.SessionId, HookInternalError.PolicyReason(folder!, error),
             audit, auditProblems, config.Verbose, stderr).ConfigureAwait(false);
         return (null, resident, callFailMode, exit);
     }
 
-    /// <summary>Loads the policy folder when the event is PreToolUse and <c>SENTINEL_HOOK_POLICY_DIR</c> is set; all null
-    /// otherwise. A failure of any kind, an unreadable folder, a policy that does not compile or use a refused builtin, or a
+    /// <summary>Loads the policy folder when <c>SENTINEL_HOOK_POLICY_DIR</c> is set, and the server's profiles when a server is
+    /// configured; all null otherwise. A failure of any kind, an unreadable folder, a policy that does not compile or use a refused builtin, or a
     /// platform without the Wasmtime library, is returned rather than thrown, so the caller blocks.</summary>
     private static (LocalPolicy? Policy, FailModeContext? FailMode, string? Folder, Exception? Error) TryLoadPolicy(
         HookEvent evt, IReadOnlyDictionary<string, string?> env, IPolicyEngine engine, ResidentSession? resident, FailModeContext? failMode)
     {
-        if (evt != HookEvent.PreToolUse)
-        {
-            return (null, failMode, null, null);
-        }
-
-        // Without a policy folder a cached node map still gives the repository its policy (#656); with neither, nothing is loaded.
+        // Loaded on every event, so the severity_actions of the policy apply wherever the SENTINEL_HOOK_ON_* variables do (#735); only
+        // a tool call is decided by its rules. Without a policy folder a cached node map still gives the repository its policy (#656); with neither, nothing is loaded.
         var folder = LocalPolicy.FolderFrom(env);
         try
         {
             // The server's profiles judge the call next to the folder, and give the fail mode (#729). Without a server nothing changes.
             var profiles = HookProfiles.Open(env, Directory.GetCurrentDirectory(), resident, engine);
             failMode ??= profiles.FailMode;
-            return folder is null
-                ? (LocalPolicy.LoadRepositoryOnly(env, engine, profiles: profiles), failMode, LocalPolicy.RepositoryOnlyName, null)
-                : (LocalPolicy.Load(folder, env, engine, resident: resident, failMode: failMode, profiles: profiles), failMode, folder, null);
+            var policy = folder is null
+                ? LocalPolicy.LoadRepositoryOnly(env, engine, profiles: profiles)
+                : LocalPolicy.Load(folder, env, engine, resident: resident, failMode: failMode, profiles: profiles);
+            return (policy, failMode, folder ?? LocalPolicy.RepositoryOnlyName, OtherEventFailure(evt == HookEvent.PreToolUse, policy));
         }
 #pragma warning disable CA1031 // Every load failure is reported; on PreToolUse it blocks the call.
         catch (Exception ex)
@@ -474,11 +479,48 @@ public static class Program
         }
     }
 
-    /// <summary>The decision of <paramref name="policy"/> combined with <paramref name="output"/>, the strictest winning, and then the
-    /// pause state of the resident process (#658) applied; <paramref name="output"/> as it is when neither is on.</summary>
-    private static HookOutput DecideWithPolicy(
-        LocalPolicy? policy, ResidentSession? resident, FailModeContext? failMode, HookOutput output, HookInput input)
+    /// <summary>On an event other than a tool call, a severity rule that failed while it was read, as an error the caller reports with
+    /// exit 1; on a tool call <c>LocalPolicy.Decide</c> denies by the name of the bundle instead (#735).</summary>
+    private static Exception? OtherEventFailure(bool toolCall, LocalPolicy? policy)
     {
+        if (toolCall || policy is null)
+        {
+            return null;
+        }
+
+        string? problem;
+        try
+        {
+            problem = policy.SeverityFailure();
+        }
+        catch
+        {
+            // The caller reports it as a policy that cannot be loaded; the policy is not used, so it goes now.
+            policy.Dispose();
+            throw;
+        }
+
+        if (problem is null)
+        {
+            return null;
+        }
+
+        policy.Dispose();
+        return new InvalidOperationException(problem);
+    }
+
+    /// <summary>The decision of <paramref name="policy"/> combined with <paramref name="output"/>, the strictest winning, and then the
+    /// pause state of the resident process (#658) applied; <paramref name="output"/> as it is when neither is on, and on any event but a
+    /// tool call.</summary>
+    private static HookOutput DecideWithPolicy(
+        HookEvent evt, LocalPolicy? policy, ResidentSession? resident, FailModeContext? failMode, HookOutput output, HookInput input)
+    {
+        // The policy is loaded on every event for its severity outcomes (#735), and decides only a tool call.
+        if (evt != HookEvent.PreToolUse)
+        {
+            return output;
+        }
+
         var decided = policy is null
             ? output
             : policy.Decide(
@@ -530,14 +572,16 @@ public static class Program
         IDetectionReviewer? reviewer = null,
         ReviewLimits? reviewLimits = null,
         int maxScanBytes = SentinelOptions.DefaultMaxScanBytes,
-        IApprovalChannel? approvalChannel = null)
+        IApprovalChannel? approvalChannel = null,
+        bool keepApprovalsOnPc = false,
+        string? approvalRepository = null)
     {
         var services = new ServiceCollection();
         var backendKind = approvalConfig is null
             ? ApprovalBackendKind.None
             : ApprovalBackendSelector.GetBackend(approvalConfig);
 
-        AddApprovalBackend(services, backendKind, approvalConfig, approvalChannel);
+        AddApprovalBackend(services, backendKind, approvalConfig, approvalChannel, keepApprovalsOnPc, approvalRepository);
 
         // No logging stack here, so the notifier's warnings, such as a failed POST, go to a sink the caller reports
         // under the same rule as audit problems: they must stay off the stderr that carries a block reason.
@@ -586,7 +630,8 @@ public static class Program
     /// <summary>Registers the store of the backend the approval config selected. It goes before <c>AddAISentinel</c>, see
     /// <see cref="BuildProvider"/>.</summary>
     private static void AddApprovalBackend(
-        IServiceCollection services, ApprovalBackendKind backendKind, ApprovalConfig? approvalConfig, IApprovalChannel? approvalChannel)
+        IServiceCollection services, ApprovalBackendKind backendKind, ApprovalConfig? approvalConfig, IApprovalChannel? approvalChannel, bool keepOnPc,
+        string? repository)
     {
         switch (backendKind)
         {
@@ -597,11 +642,12 @@ public static class Program
                 services.AddSentinelEntraPimApprovalStore(o => o.TenantId = approvalConfig!.TenantId!);
                 break;
             case ApprovalBackendKind.Http:
+                // The request names the repository the strict mode check judged, so the two cannot disagree (#734).
                 // The server decides (#662). The hook reaches it through the resident process only; without one every call that needs
                 // approval is denied as unreachable. The tool input is redacted before it leaves the PC.
                 services.AddSingleton<IApprovalStore>(sp => new HttpApprovalStore(
                     approvalChannel, args => ApprovalArgsRedaction.Redact(sp, args),
-                    RepositoryUrl.Normalize(GitRemote.UrlOf(Directory.GetCurrentDirectory())) ?? string.Empty));
+                    repository ?? RepositoryUrl.Normalize(GitRemote.UrlOf(Directory.GetCurrentDirectory())) ?? string.Empty, keepOnPc: keepOnPc));
                 break;
                 // None / InMemory: AddAISentinel auto-registers InMemoryApprovalStore when bindings
                 // carry an ApprovalSpec.

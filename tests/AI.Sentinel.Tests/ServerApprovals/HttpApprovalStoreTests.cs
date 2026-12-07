@@ -310,7 +310,7 @@ public sealed partial class HttpApprovalStoreTests : IAsyncDisposable
 
         var state = await HookOf(Client(user: null)).EnsureRequestAsync(new Caller("hook"), Spec(), Context(), Ct);
 
-        Assert.Equal(HttpApprovalStore.SignInNeededReason, Assert.IsType<ApprovalState.Denied>(state).Reason);
+        Assert.Equal(HttpApprovalStore.SignInNeededReason(), Assert.IsType<ApprovalState.Denied>(state).Reason);
     }
 
     [Fact]
@@ -630,7 +630,7 @@ public sealed partial class HttpApprovalStoreTests : IAsyncDisposable
 
     public static TheoryData<string, string> Replies => new()
     {
-        { nameof(ApprovalChannelStatus.SignInNeeded), HttpApprovalStore.SignInNeededReason },
+        { nameof(ApprovalChannelStatus.SignInNeeded), HttpApprovalStore.SignInNeededReason() },
         { nameof(ApprovalChannelStatus.Refused), HttpApprovalStore.RefusedReason },
         { nameof(ApprovalChannelStatus.NotFound), "unknown request" },
         { nameof(ApprovalChannelStatus.Off), HttpApprovalStore.OffReason },
@@ -638,6 +638,21 @@ public sealed partial class HttpApprovalStoreTests : IAsyncDisposable
         // An answer that says it worked and carries no state is no answer.
         { nameof(ApprovalChannelStatus.Ok), HttpApprovalStore.UnreachableReason },
     };
+
+    // #733: the denial tells the developer to sign in with the hook they have; a Codex-only install has no sentinel-hook.
+    [Theory]
+    [InlineData("sentinel-hook")]
+    [InlineData("sentinel-codex-hook")]
+    [InlineData("sentinel-copilot-hook")]
+    public async Task Issue733_a_sign_in_denial_names_the_command_of_the_hook_that_asked(string command)
+    {
+        var hook = new HttpApprovalStore(
+            new ScriptedChannel(new ApprovalChannelReply(ApprovalChannelStatus.SignInNeeded)), args => args, Repository, hookCommand: command);
+
+        var state = await hook.WaitForDecisionAsync("req-1", TimeSpan.FromSeconds(5), Ct);
+
+        Assert.Contains($"Run {command} --sign-in", Assert.IsType<ApprovalState.Denied>(state).Reason, StringComparison.Ordinal);
+    }
 
     [Theory]
     [MemberData(nameof(Replies))]
