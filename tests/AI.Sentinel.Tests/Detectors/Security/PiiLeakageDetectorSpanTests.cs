@@ -1,3 +1,4 @@
+using System.Text;
 using Xunit;
 using Microsoft.Extensions.AI;
 using AI.Sentinel.Audit;
@@ -99,6 +100,15 @@ public class PiiLeakageDetectorSpanTests
     [InlineData("a+")]
     public void FindSpans_LongInputWithoutAt_IsEmpty(string unit)
         => Assert.Empty(new PiiLeakageDetector().FindSpans(string.Concat(Enumerable.Repeat(unit, 50_000))));
+
+    // Issue #768: the email pattern restarted at every word boundary and read up to 64 local-part characters
+    // before failing at the missing at sign, about 45 ns a character. 50 million characters took over its
+    // 1000 ms timeout; scanned in one linear pass they take well under 100 ms, so the test has margin on any runner.
+    [Theory]
+    [InlineData("a-")]
+    [InlineData("a.")]
+    public void FindSpans_FiftyMillionCharactersWithoutAt_DoesNotTimeOut_Issue768(string unit)
+        => Assert.Empty(new PiiLeakageDetector().FindSpans(new StringBuilder(50_000_000).Insert(0, unit, 25_000_000).ToString()));
 
     // JSON, as the scan renders it: a quote between the keyword and the colon, and around the value.
     [Theory]
