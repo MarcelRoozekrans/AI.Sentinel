@@ -132,12 +132,12 @@ Not everything can be redacted. A command hook cannot rewrite the prompt on `Use
 
 When a `PostToolUse` scan blocks, the output is withheld, also with `SENTINEL_HOOK_REDACT=off`. The withheld output keeps the shape of the tool's `tool_response`, because Claude Code rejects an output of another shape and then shows the original:
 
-- identifier-like `type` values, such as `"type": "text"`, are kept;
+- a `type` value is kept when it is a known discriminator of a built-in tool's output or a content block: `text`, `image`, `file`, `tool_result`, `tool_use`, `document`, `audio`, `resource`, `resource_link`, `notebook`, `pdf`, `parts`, `file_unchanged`, `create` or `update`. Any other `type` value is withheld like other text, including an MCP tool's own values and a sensitive value placed under `type`;
 - empty strings stay empty;
 - numbers, booleans, nulls and property names are kept;
 - every other string becomes `withheld by AI.Sentinel: <reason>`.
 
-A first version also replaced `"type": "text"`. Claude Code rejected it and showed the original `Read` output, which is why `type` values are kept.
+A first version also replaced `"type": "text"`. Claude Code rejected it and showed the original `Read` output, which is why known `type` values are kept. MCP tools have no schema check, so withholding their own `type` values does no harm.
 
 Set the env vars in your shell profile or directly in `settings.json`:
 

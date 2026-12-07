@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Text.Json;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
@@ -198,8 +199,8 @@ public static class HookPipelineRunner
     /// The body that replaces a tool output the hook blocks: <paramref name="toolResponse"/> with every non-empty string
     /// value replaced by <see cref="WithheldText"/> of <paramref name="reason"/>, and its names, numbers, booleans,
     /// nulls and nesting kept. Claude Code ignores a replacement that does not match a built-in tool's output schema and
-    /// shows the original instead, so the shape is kept, and so is an identifier-like string value of every property named
-    /// <c>type</c>, a discriminator such as Read's <c>"type":"text"</c>. Empty strings stay empty, so a field such as Bash's empty
+    /// shows the original instead, so the shape is kept, and so is the string value of every property named <c>type</c> that
+    /// is a known discriminator, such as Read's <c>"type":"text"</c>: see <see cref="IsDiscriminator"/>. Empty strings stay empty, so a field such as Bash's empty
     /// <c>stderr</c> does not repeat the notice. A string, an absent response or a null gives the withheld text itself.
     /// </summary>
     internal static JsonElement WithheldOutput(JsonElement toolResponse, string? reason)
@@ -220,25 +221,19 @@ public static class HookPipelineRunner
         return doc.RootElement.Clone();
     }
 
-    /// <summary>True when <paramref name="value"/> looks like an identifier, <c>^[A-Za-z][A-Za-z0-9_.-]{0,31}$</c>,
-    /// such as <c>text</c>: the only <c>type</c> values a withheld body keeps.</summary>
-    internal static bool IsDiscriminator(string? value)
-    {
-        if (string.IsNullOrEmpty(value) || value.Length > 32 || !char.IsAsciiLetter(value[0]))
-        {
-            return false;
-        }
+    // The type values a withheld body keeps (#776): the discriminators of the built-in tools' outputs, such as Read's
+    // text, image, notebook and pdf and Write's create and update, and of content blocks, such as text, image, file
+    // and tool_result. Any other value is withheld like other text, also an identifier-like one, such as an IBAN a
+    // detector flagged placed under type. An MCP tool's own type values are withheld too; it has no schema check.
+    private static readonly FrozenSet<string> _discriminators = FrozenSet.ToFrozenSet(
+    [
+        "text", "image", "file", "tool_result", "tool_use", "document", "audio", "resource", "resource_link",
+        "notebook", "pdf", "parts", "file_unchanged", "create", "update",
+    ], StringComparer.Ordinal);
 
-        foreach (var c in value.AsSpan(1))
-        {
-            if (!char.IsAsciiLetterOrDigit(c) && c is not ('_' or '.' or '-'))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
+    /// <summary>True when <paramref name="value"/> is a known discriminator, such as <c>text</c>: the only <c>type</c>
+    /// values a withheld body keeps.</summary>
+    internal static bool IsDiscriminator(string? value) => value is not null && _discriminators.Contains(value);
 
     private static void WriteWithheld(JsonElement element, string text, Utf8JsonWriter writer)
     {
@@ -253,8 +248,8 @@ public static class HookPipelineRunner
                         && string.Equals(property.Name, "type", StringComparison.Ordinal)
                         && IsDiscriminator(property.Value.GetString()))
                     {
-                        // A discriminator such as Read's "type":"text"; Claude Code rejects the body without it. Only an
-                        // identifier-like string is kept, so free text placed under "type" cannot get past the walk.
+                        // A discriminator such as Read's "type":"text"; Claude Code rejects the body without it. Only a
+                        // known one is kept, so neither free text nor a flagged value placed under "type" gets past the walk.
                         property.Value.WriteTo(writer);
                     }
                     else
