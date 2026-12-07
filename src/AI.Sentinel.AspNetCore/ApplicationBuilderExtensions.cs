@@ -1,3 +1,4 @@
+using AI.Sentinel.AspNetCore.ServerApprovals;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
 
@@ -16,10 +17,19 @@ public static class ApplicationBuilderExtensions
     /// policies because the routes participate in normal endpoint matching.
     /// </para>
     /// </summary>
+    /// <exception cref="InvalidOperationException">The approval server is mapped on the same host at <paramref name="pathPrefix"/> or
+    /// under it: the dashboard's routes would collide with its routes.</exception>
     public static RouteGroupBuilder MapAISentinel(
         this IEndpointRouteBuilder endpoints,
         string pathPrefix = "/ai-sentinel")
     {
+        ArgumentNullException.ThrowIfNull(endpoints);
+        ArgumentNullException.ThrowIfNull(pathPrefix);
+        if (endpoints is not RouteGroupBuilder)
+        {
+            DashboardPrefixGuard.DashboardMapped(endpoints.ServiceProvider, pathPrefix);
+        }
+
         var group = endpoints.MapGroup(pathPrefix);
         group.MapGet("/", DashboardHandlers.IndexAsync);
         group.MapGet("/api/stats", DashboardHandlers.StatsAsync);
@@ -48,11 +58,17 @@ public static class ApplicationBuilderExtensions
     /// will outrank this branch and swallow every <c>/ai-sentinel/*</c> request.
     /// </para>
     /// </summary>
+    /// <exception cref="InvalidOperationException">The approval server is mapped on the same host at <paramref name="pathPrefix"/> or
+    /// under it: this branch would take its requests.</exception>
     public static IApplicationBuilder UseAISentinel(
         this IApplicationBuilder app,
         string pathPrefix = "/ai-sentinel",
         Action<IApplicationBuilder>? configureBranch = null)
     {
+        ArgumentNullException.ThrowIfNull(app);
+        ArgumentNullException.ThrowIfNull(pathPrefix);
+        DashboardPrefixGuard.DashboardMapped(app.ApplicationServices, pathPrefix);
+
         app.Map(pathPrefix, branch =>
         {
             // Caller-supplied middleware runs first (e.g. authentication, IP allowlisting)

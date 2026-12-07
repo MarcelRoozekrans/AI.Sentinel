@@ -87,7 +87,7 @@ app.Run();
 ```
 
 - `AddAISentinelPolicyFolder` needs `AddAISentinelAdminAudit`: a publish and a rejected publish are written to that log. `MapAISentinelSessionControl` needs both.
-- The dashboard has its own prefix, `/ai-sentinel/dashboard`. Mapped at `/ai-sentinel`, its page `/ai-sentinel/approvals/{id}` would collide with `GET /ai-sentinel/approvals/{id}` of the approval server, which the hooks call at that path.
+- The dashboard has its own prefix, `/ai-sentinel/dashboard`. Mapped at `/ai-sentinel`, its page `/ai-sentinel/approvals/{id}` would collide with `GET /ai-sentinel/approvals/{id}` of the approval server, which the hooks call at that path. The host then fails at startup: `MapAISentinelApprovalServer`, or `MapAISentinel` when it is called second, throws an `InvalidOperationException` that names both prefixes.
 - `AddAISentinelApprovalServer` and `AddAISentinelServerEvents` keep approval requests and events in memory, so they end when the server restarts. The events need a pseudonym key, which replaces identities with codes (section 2).
 - The three policy names are the defaults of `PolicyFolderOptions.PolicyName`, `AdminAuditOptions.PolicyName` and `ServerEventOptions.PolicyName`. The host defines them, and the organisation is passed as the resource. `RequireAuthenticatedUser` is enough when your provider only issues tokens for your organisation; add a claim requirement when it serves several. What a user may do then comes from the role bindings in section 5.
 - The host runs `opa` in a child process to compile policy. Put the `opa` executable on the `PATH` of the image, or set `Sentinel:OpaPath`.

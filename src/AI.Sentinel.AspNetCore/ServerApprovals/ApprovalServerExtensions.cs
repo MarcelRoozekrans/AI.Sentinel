@@ -43,10 +43,19 @@ public static class ApprovalServerExtensions
     /// </list></summary>
     /// <param name="endpoints">The endpoint route builder.</param>
     /// <param name="pathPrefix">The prefix of the endpoints.</param>
+    /// <exception cref="InvalidOperationException">The dashboard is mapped on the same host at <paramref name="pathPrefix"/> or at a
+    /// prefix above it, such as <c>/ai-sentinel</c> for the default: its routes would collide with these. Give the dashboard a prefix of
+    /// its own, such as <c>/ai-sentinel/dashboard</c>.</exception>
     public static RouteGroupBuilder MapAISentinelApprovalServer(this IEndpointRouteBuilder endpoints, string pathPrefix = DefaultPathPrefix)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
+        ArgumentNullException.ThrowIfNull(pathPrefix);
         var services = endpoints.ServiceProvider;
+        if (endpoints is not RouteGroupBuilder)
+        {
+            DashboardPrefixGuard.ApprovalServerMapped(services, pathPrefix);
+        }
+
         var handlers = new ApprovalEndpoints(
             services.GetRequiredService<ServerApprovalStore>(),
             services.GetRequiredService<NodeRoles>(),
