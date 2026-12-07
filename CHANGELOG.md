@@ -9,6 +9,18 @@ Subsequent entries are generated automatically by
 [release-please](https://github.com/googleapis/release-please) from
 [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [7.3.0](https://github.com/MarcelRoozekrans/AI.Sentinel/compare/v7.2.0...v7.3.0) (2026-12-07)
+
+
+### Features
+
+* **copilot:** approvals on the server through the resident process ([cb80a5c](https://github.com/MarcelRoozekrans/AI.Sentinel/commit/cb80a5cec660f94f2f49140615f211d46bbe8952)), closes [#734](https://github.com/MarcelRoozekrans/AI.Sentinel/issues/734)
+
+
+### Bug Fixes
+
+* **server:** the standalone sample maps the approval server and the event intake ([8eb7e89](https://github.com/MarcelRoozekrans/AI.Sentinel/commit/8eb7e898b133c33b4f688ddd0fbde18882d60f95)), closes [#736](https://github.com/MarcelRoozekrans/AI.Sentinel/issues/736)
+
 ## [7.2.0](https://github.com/MarcelRoozekrans/AI.Sentinel/compare/v7.1.5...v7.2.0) (2026-12-06)
 
 
