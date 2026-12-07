@@ -240,6 +240,20 @@ public static class HookPipelineRunner
         return true;
     }
 
+    // The string value of a type, or null when it does not decode, such as a lone surrogate escape: that is no
+    // discriminator, so it is withheld like other text instead of throwing while the output is withheld.
+    private static string? ReadableString(JsonElement value)
+    {
+        try
+        {
+            return value.GetString();
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
     private static void WriteWithheld(JsonElement element, string text, Utf8JsonWriter writer)
     {
         switch (element.ValueKind)
@@ -251,7 +265,7 @@ public static class HookPipelineRunner
                     writer.WritePropertyName(property.Name);
                     if (property.Value.ValueKind == JsonValueKind.String
                         && string.Equals(property.Name, "type", StringComparison.Ordinal)
-                        && IsDiscriminator(property.Value.GetString()))
+                        && IsDiscriminator(ReadableString(property.Value)))
                     {
                         // A discriminator such as Read's "type":"text"; Claude Code rejects the body without it. Only an
                         // identifier-like string is kept, so free text placed under "type" cannot get past the walk.
@@ -288,25 +302,10 @@ public static class HookPipelineRunner
     /// characters it holds, as <see cref="RunToolResultAsync"/> renders a result it redacts. The raw JSON keeps
     /// escapes, so a zero-width character sent as <c>​</c> would reach the detectors as six ASCII characters.
     /// </summary>
-    /// <remarks>An escape that does not decode, such as a lone surrogate, makes the element unreadable as strings. It
-    /// is then judged as its raw text with every non-ASCII escape decoded, so the other characters are still seen;
-    /// the unpaired surrogate stays escaped.</remarks>
-    internal static string ScanText(JsonElement element)
-    {
-        if (element.ValueKind == JsonValueKind.Undefined)
-        {
-            return string.Empty;
-        }
-
-        try
-        {
-            return HostContent.FromJson(element).ScanText();
-        }
-        catch (InvalidOperationException)
-        {
-            return SentinelContext.WithNonAsciiUnescaped(element.GetRawText());
-        }
-    }
+    /// <remarks>A string that does not decode, such as one holding a lone surrogate escape, is judged as its raw text
+    /// with its non-ASCII escapes decoded, so the other characters are still seen.</remarks>
+    internal static string ScanText(JsonElement element) =>
+        element.ValueKind == JsonValueKind.Undefined ? string.Empty : HostContent.FromJson(element).ScanText();
 
     /// <summary>A JSON string element holding <paramref name="text"/>, built without reflection.</summary>
     internal static JsonElement JsonString(string text)

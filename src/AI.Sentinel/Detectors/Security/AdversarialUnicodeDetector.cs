@@ -37,8 +37,8 @@ public sealed class AdversarialUnicodeDetector : IDetector
     }
 
     /// <summary>
-    /// U+FEFF where a byte order mark sits: at the start of the text, of a JSON string value or of a line, the last one
-    /// raw or JSON-escaped. A file saved with a UTF-8 BOM keeps it when a tool reads it with fs.readFile or cat, so it
+    /// U+FEFF where a byte order mark sits: at the start of the text, of a JSON string value, an array's included, or of
+    /// a line, the last one raw or JSON-escaped. A file saved with a UTF-8 BOM keeps it when a tool reads it with fs.readFile or cat, so it
     /// opens a tool result, or a file's lines in one. There it hides nothing: it splits no word, and a second U+FEFF
     /// after it still counts.
     /// </summary>
@@ -53,12 +53,14 @@ public sealed class AdversarialUnicodeDetector : IDetector
         return previous is ('n' or 'r') && IsEscaped(text, index - 1);
     }
 
-    /// <summary>Whether the quote at <paramref name="quote"/> follows a colon, compact or with spaces between.</summary>
+    /// <summary>Whether the quote at <paramref name="quote"/> opens a JSON value: it starts the text, as a string tool
+    /// result does, or follows a colon, an opening bracket or a comma, compact or with spaces between. A comma also
+    /// precedes a property name; a mark there hides nothing either.</summary>
     private static bool OpensJsonValue(string text, int quote)
     {
         var i = quote - 1;
         while (i >= 0 && text[i] == ' ') i--;
-        return i >= 0 && text[i] == ':';
+        return i < 0 || text[i] is ':' or '[' or ',';
     }
 
     /// <summary>Whether an odd run of backslashes precedes <paramref name="index"/>, so the character there is escaped.</summary>

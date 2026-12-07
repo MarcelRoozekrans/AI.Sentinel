@@ -420,6 +420,10 @@ public class ToolTrafficDetectionTests
     [InlineData("==> a.cs <==\n\uFEFFusing System;")]
     [InlineData("{\"stdout\":\"==> a.cs <==\\n\uFEFFusing System;\"}")]
     [InlineData("{\"stdout\":\"a\\r\\n\uFEFFusing System;\"}")]
+    // #775: a hook renders a string tool output, and the strings of an array, quoted; the mark opens the value there too.
+    [InlineData("\"\uFEFFusing System;\"")]
+    [InlineData("[\"\uFEFFusing System;\"]")]
+    [InlineData("[\"a\", \"\uFEFFusing System;\"]")]
     public async Task AdversarialUnicode_ByteOrderMarkOpeningATextOrLine_IsClean(string text)
     {
         var r = await new AdversarialUnicodeDetector().AnalyzeAsync(Ctx(new ChatMessage(ChatRole.Assistant, text)), TestContext.Current.CancellationToken);

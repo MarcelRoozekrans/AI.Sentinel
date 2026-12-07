@@ -234,14 +234,25 @@ public class HookWireFormatTests
         Assert.Equal("{\"content\": \"a\u200Bb\", \"n\": 1}", HookPipelineRunner.ScanText(output));
     }
 
-    // An escape that does not decode makes the strings unreadable; the other escapes are still decoded, and the
-    // unpaired surrogate stays escaped.
+    // A string with an escape that does not decode keeps its other characters decoded, and the unpaired surrogate stays
+    // escaped; the other strings of the output are read as usual.
     [Fact]
     public void ScanText_LoneSurrogate_StillDecodesOtherEscapes()
     {
-        var output = JsonDocument.Parse("""{"content":"a\u200bb\ud800"}""").RootElement;
+        var output = JsonDocument.Parse("""{"content":"a\u200bb\ud800","next":"c\u200bd"}""").RootElement;
 
-        Assert.Equal("{\"content\":\"a\u200Bb\\ud800\"}", HookPipelineRunner.ScanText(output));
+        Assert.Equal("{\"content\": \"a\u200Bb\\ud800\", \"next\": \"c\u200Bd\"}", HookPipelineRunner.ScanText(output));
+    }
+
+    // A type value that does not decode is not a discriminator: it is withheld, and withholding does not throw.
+    [Fact]
+    public void WithheldOutput_UnreadableType_IsWithheld()
+    {
+        var response = JsonDocument.Parse("""{"type":"\ud800","content":"hidden\u200bpayload"}""").RootElement;
+
+        Assert.Equal(
+            """{"type":"withheld by AI.Sentinel: r","content":"withheld by AI.Sentinel: r"}""",
+            HookPipelineRunner.WithheldOutput(response, "r").GetRawText());
     }
 
     [Fact]

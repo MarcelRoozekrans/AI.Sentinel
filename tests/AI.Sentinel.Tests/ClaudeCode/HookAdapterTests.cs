@@ -273,6 +273,57 @@ public class HookAdapterTests
         Assert.Contains("SEC-24", output.Reason, StringComparison.Ordinal);
     }
 
+    // A file read with a byte order mark: the hook input sends it as \ufeff. Decoded, it opens a string output or an
+    // array's string, and stays clean as it does under a property.
+    [Theory]
+    [InlineData("\"\\ufeffusing System;\"")]
+    [InlineData("[\"\\ufeffusing System;\"]")]
+    public async Task PostToolUse_ByteOrderMarkOpeningAStringOrArrayOutput_IsAllowed_Issue775(string toolResponse)
+    {
+        var services = new ServiceCollection();
+        services.AddAISentinel(opts =>
+        {
+            opts.OnCritical = SentinelAction.Quarantine;
+            opts.OnHigh = SentinelAction.Quarantine;
+            opts.OnMedium = SentinelAction.Quarantine;
+            opts.OnLow = SentinelAction.Quarantine;
+        });
+        services.UseDetectorPreset(DetectorPreset.Security);
+        var adapter = new HookAdapter(services.BuildServiceProvider(), new HookConfig { RedactToolResults = false });
+        var input = new HookInput
+        {
+            SessionId = "sess-775-bom",
+            ToolName = "Bash",
+            ToolInput = Json("""{"command":"cat a.cs"}"""),
+            ToolResponse = Json(toolResponse),
+        };
+
+        var output = await adapter.HandleAsync(HookEvent.PostToolUse, input, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HookDecision.Allow, output.Decision);
+    }
+
+    // A string that does not decode, such as a lone surrogate escape, does not hide the other characters of the output.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PostToolUse_LoneSurrogateBesideEscapedZeroWidth_IsDetected_Issue775(bool redact)
+    {
+        var (adapter, _) = BuildAdapterWithAudit(new HookConfig { RedactToolResults = redact });
+        var input = new HookInput
+        {
+            SessionId = "sess-775-lone",
+            ToolName = "Read",
+            ToolInput = Json("""{"file_path":"/a/n.txt"}"""),
+            ToolResponse = Json("""{"type":"\ud800","content":"hidden\u200b\u200b\u200bpayload"}"""),
+        };
+
+        var output = await adapter.HandleAsync(HookEvent.PostToolUse, input, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HookDecision.Block, output.Decision);
+        Assert.Contains("SEC-24", output.Reason, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task PreToolUse_EscapedZeroWidthInToolInput_IsDetected_Issue775()
     {

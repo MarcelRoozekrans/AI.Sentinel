@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using AI.Sentinel.Detection;
 
 namespace AI.Sentinel.Redaction;
 
@@ -67,7 +68,7 @@ internal readonly record struct HostContent
         switch (element.ValueKind)
         {
             case JsonValueKind.String:
-                JsonScanText.AppendString(element.GetString()!, sb);
+                AppendString(element, sb);
                 break;
             case JsonValueKind.Object:
                 sb.Append('{');
@@ -103,5 +104,24 @@ internal readonly record struct HostContent
                 sb.Append(element.GetRawText());
                 break;
         }
+    }
+
+    // A string that does not decode, such as one holding a lone surrogate escape, is judged as its raw JSON text with
+    // every non-ASCII escape written as its character: the other characters of the string still reach the detectors,
+    // and the unpaired surrogate stays escaped. Reading it as a string would throw and stop the scan.
+    private static void AppendString(JsonElement element, StringBuilder sb)
+    {
+        string value;
+        try
+        {
+            value = element.GetString()!;
+        }
+        catch (InvalidOperationException)
+        {
+            sb.Append(SentinelContext.WithNonAsciiUnescaped(element.GetRawText()));
+            return;
+        }
+
+        JsonScanText.AppendString(value, sb);
     }
 }
