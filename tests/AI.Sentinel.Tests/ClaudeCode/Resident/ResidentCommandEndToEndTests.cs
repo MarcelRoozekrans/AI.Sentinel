@@ -44,10 +44,25 @@ public sealed class ResidentCommandEndToEndTests
         using var folder = new PolicyFolderFixture();
         folder.Write("v1");
         folder.LinkTo("v1");
-        var app = BuildServer(folder);
-        await app.StartAsync(Ct);
-        var server = new Uri(app.Urls.First() + "/");
+        // The host is owned before it starts, so it is disposed whatever fails after this line.
+        await using var app = BuildServer(folder);
         var dir = ResidentTestSupport.NewDir();
+        try
+        {
+            await app.StartAsync(Ct);
+            await RunAgainstAsync(app, new Uri(app.Urls.First() + "/"), dir);
+        }
+        finally
+        {
+            // Independent of the shutdown assertion: the database and the state folder go, and the host stops, in every case.
+            SqliteConnection.ClearAllPools();
+            ResidentTestSupport.Delete(dir);
+            await app.StopAsync(CancellationToken.None);
+        }
+    }
+
+    private static async Task RunAgainstAsync(WebApplication app, Uri server, string dir)
+    {
         var db = Path.Combine(dir, "audit.db");
         // Every inherited SENTINEL_ variable is cleared first, in any case as Windows reads names, so the developer's own settings
         // cannot change what the resident process does here; EnvironmentScope restores them.
@@ -87,11 +102,6 @@ public sealed class ResidentCommandEndToEndTests
                 _ = await client.ShutdownAsync();
                 Assert.Equal(0, await run.WaitAsync(TimeSpan.FromSeconds(30), Ct));
             }
-
-            SqliteConnection.ClearAllPools();
-            ResidentTestSupport.Delete(dir);
-            await app.StopAsync(Ct);
-            await app.DisposeAsync();
         }
     }
 
@@ -114,7 +124,7 @@ public sealed class ResidentCommandEndToEndTests
         var opened = await new ResidentApprovalChannel(client).EnsureAsync(
             new ApprovalRequestWire { Repository = Widgets, Policy = "deploy", Tool = "Bash", GrantSeconds = 900 }, Ct);
         Assert.Equal(ApprovalChannelStatus.Ok, opened.Status);
-        Assert.Contains(opened.State!.Id, Read(lead, "ai-sentinel/approvals"), StringComparison.Ordinal);
+        Assert.Contains(opened.State!.Id, await ReadOkAsync(lead, "ai-sentinel/approvals"), StringComparison.Ordinal);
     }
 
     // The sample host, on a real port, with the identity provider replaced by a bearer scheme whose token is the user and groups.
@@ -158,10 +168,30 @@ public sealed class ResidentCommandEndToEndTests
         return client;
     }
 
+    // The answer of the last read that failed, for the message of a wait that times out.
+    private static string? _lastFailure;
+
+    // For a wait: a read that fails, as the server does until it is ready, gives no content and is remembered.
     private static string Read(HttpClient client, string path)
     {
         using var response = client.GetAsync(path, Ct).GetAwaiter().GetResult();
-        return response.IsSuccessStatusCode ? response.Content.ReadAsStringAsync(Ct).GetAwaiter().GetResult() : string.Empty;
+        var body = response.Content.ReadAsStringAsync(Ct).GetAwaiter().GetResult();
+        if (response.IsSuccessStatusCode)
+        {
+            return body;
+        }
+
+        _lastFailure = $"GET {path}: {(int)response.StatusCode} {body}";
+        return string.Empty;
+    }
+
+    // For a single read: the server must answer it, and a failure shows its status and body.
+    private static async Task<string> ReadOkAsync(HttpClient client, string path)
+    {
+        using var response = await client.GetAsync(path, Ct);
+        var body = await response.Content.ReadAsStringAsync(Ct);
+        Assert.True(response.IsSuccessStatusCode, $"GET {path}: {(int)response.StatusCode} {body}");
+        return body;
     }
 
     private static async Task WaitForAsync(Func<bool> condition, string what, int seconds = 60)
@@ -171,7 +201,7 @@ public sealed class ResidentCommandEndToEndTests
         {
             if (DateTime.UtcNow > deadline)
             {
-                throw new TimeoutException("timed out waiting for " + what);
+                throw new TimeoutException("timed out waiting for " + what + (_lastFailure is { } failure ? "; last failed read: " + failure : ""));
             }
 
             await Task.Delay(100, Ct);
