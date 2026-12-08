@@ -200,7 +200,8 @@ public static class HookPipelineRunner
     /// nulls and nesting kept. Claude Code ignores a replacement that does not match a built-in tool's output schema and
     /// shows the original instead, so the shape is kept, and so is an identifier-like string value of every property named
     /// <c>type</c>, a discriminator such as Read's <c>"type":"text"</c>. Empty strings stay empty, so a field such as Bash's empty
-    /// <c>stderr</c> does not repeat the notice. A string, an absent response or a null gives the withheld text itself.
+    /// <c>stderr</c> does not repeat the notice. A string, an absent response, a null or a response with a property name
+    /// that does not decode gives the withheld text itself.
     /// </summary>
     internal static JsonElement WithheldOutput(JsonElement toolResponse, string? reason)
     {
@@ -211,9 +212,16 @@ public static class HookPipelineRunner
         }
 
         var buffer = new System.Buffers.ArrayBufferWriter<byte>();
-        using (var writer = new Utf8JsonWriter(buffer))
+        try
         {
+            using var writer = new Utf8JsonWriter(buffer);
             WriteWithheld(toolResponse, text, writer);
+        }
+        catch (InvalidOperationException)
+        {
+            // A property name that does not decode cannot be written back, so the shape cannot be kept: the output is
+            // withheld as the text itself.
+            return JsonString(text);
         }
 
         using var doc = JsonDocument.Parse(buffer.WrittenMemory);
@@ -240,6 +248,20 @@ public static class HookPipelineRunner
         return true;
     }
 
+    // The string value of a type, or null when it does not decode, such as a lone surrogate escape: that is no
+    // discriminator, so it is withheld like other text instead of throwing while the output is withheld.
+    private static string? ReadableString(JsonElement value)
+    {
+        try
+        {
+            return value.GetString();
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
     private static void WriteWithheld(JsonElement element, string text, Utf8JsonWriter writer)
     {
         switch (element.ValueKind)
@@ -251,7 +273,7 @@ public static class HookPipelineRunner
                     writer.WritePropertyName(property.Name);
                     if (property.Value.ValueKind == JsonValueKind.String
                         && string.Equals(property.Name, "type", StringComparison.Ordinal)
-                        && IsDiscriminator(property.Value.GetString()))
+                        && IsDiscriminator(ReadableString(property.Value)))
                     {
                         // A discriminator such as Read's "type":"text"; Claude Code rejects the body without it. Only an
                         // identifier-like string is kept, so free text placed under "type" cannot get past the walk.
@@ -282,6 +304,16 @@ public static class HookPipelineRunner
                 break;
         }
     }
+
+    /// <summary>
+    /// The text a scan judges for a tool input or output that arrives as JSON: every name and string written as the
+    /// characters it holds, as <see cref="RunToolResultAsync"/> renders a result it redacts. The raw JSON keeps
+    /// escapes, so a zero-width character sent as <c>​</c> would reach the detectors as six ASCII characters.
+    /// </summary>
+    /// <remarks>A string that does not decode, such as one holding a lone surrogate escape, is judged as its raw text
+    /// with its non-ASCII escapes decoded, so the other characters are still seen.</remarks>
+    internal static string ScanText(JsonElement element) =>
+        element.ValueKind == JsonValueKind.Undefined ? string.Empty : HostContent.FromJson(element).ScanText();
 
     /// <summary>A JSON string element holding <paramref name="text"/>, built without reflection.</summary>
     internal static JsonElement JsonString(string text)

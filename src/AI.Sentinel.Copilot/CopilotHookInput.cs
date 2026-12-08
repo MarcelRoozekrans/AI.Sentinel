@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using AI.Sentinel.ClaudeCode;
 
 namespace AI.Sentinel.Copilot;
 
@@ -117,21 +118,37 @@ public sealed record CopilotHookInput
         return e;
     }
 
+    // A string is judged as the text it holds, and when that text is JSON, as the strings in it: Copilot may send
+    // arguments as a string of JSON, which carries its escapes one level down. Anything else is judged as the strings
+    // it holds, never as raw JSON with its escapes (#775).
     private static string ScanText(JsonElement e)
     {
         if (e.ValueKind != JsonValueKind.String)
         {
-            return e.GetRawText();
+            return HookPipelineRunner.ScanText(e);
+        }
+
+        string text;
+        try
+        {
+            text = e.GetString() ?? "";
+        }
+        catch (InvalidOperationException)
+        {
+            // A string that does not decode, such as one holding a lone surrogate escape.
+            return HookPipelineRunner.ScanText(e);
         }
 
         try
         {
-            return e.GetString() ?? "";
+            using var doc = JsonDocument.Parse(text);
+            return doc.RootElement.ValueKind is JsonValueKind.Object or JsonValueKind.Array
+                ? HookPipelineRunner.ScanText(doc.RootElement)
+                : text;
         }
-        catch (InvalidOperationException)
+        catch (JsonException)
         {
-            // A string that does not decode, such as one holding a lone surrogate escape, is scanned as its raw JSON text.
-            return e.GetRawText();
+            return text;
         }
     }
 }
