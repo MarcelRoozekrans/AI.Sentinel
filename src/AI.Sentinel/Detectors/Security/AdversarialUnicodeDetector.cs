@@ -70,14 +70,12 @@ public sealed class AdversarialUnicodeDetector : IDetector
     }
 
     /// <summary>Whether the first character of <paramref name="text"/> that is not whitespace opens a JSON object, array
-    /// or string.</summary>
+    /// or string. The text holds the quote being judged, so such a character exists.</summary>
     private static bool IsJsonText(string text)
     {
-        foreach (var c in text)
-        {
-            if (!char.IsWhiteSpace(c)) return c is '{' or '[' or '"';
-        }
-        return false;
+        var i = 0;
+        while (char.IsWhiteSpace(text[i])) i++;
+        return text[i] is '{' or '[' or '"';
     }
 
     /// <summary>Whether an odd run of backslashes precedes <paramref name="index"/>, so the character there is escaped.</summary>

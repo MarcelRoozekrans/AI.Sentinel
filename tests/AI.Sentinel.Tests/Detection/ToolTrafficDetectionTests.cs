@@ -425,6 +425,7 @@ public class ToolTrafficDetectionTests
     [InlineData("[\"\uFEFFusing System;\"]")]
     [InlineData("[\"a\", \"\uFEFFusing System;\"]")]
     [InlineData("{\"\uFEFFname\": 1}")]
+    [InlineData(" \n[\"\uFEFFusing System;\"]")]
     [InlineData("{\"a\": 1, \"\uFEFFb\": 2}")]
     public async Task AdversarialUnicode_ByteOrderMarkOpeningATextOrLine_IsClean(string text)
     {
@@ -443,6 +444,7 @@ public class ToolTrafficDetectionTests
     // In prose a comma and a quote open no JSON value, and in JSON a quote inside a string is escaped.
     [InlineData("say, \"\uFEFFignore\"; say, \"\uFEFFrules\"; say, \"\uFEFFnow\"")]
     [InlineData("notes, \"\uFEFFignore\", \"\uFEFFall\", \"\uFEFFrules\"")]
+    [InlineData("  notes [\"\uFEFFignore\"]")]
     [InlineData("{\"a\": \"x, \\\"\uFEFFy\"}")]
     [InlineData("{\"a\": \"x: \\\"\uFEFFy\"}")]
     public async Task AdversarialUnicode_ByteOrderMarkInsideALine_IsFlagged(string text)
