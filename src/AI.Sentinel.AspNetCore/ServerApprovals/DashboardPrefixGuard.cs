@@ -9,10 +9,11 @@ namespace AI.Sentinel.AspNetCore.ServerApprovals;
 /// </summary>
 /// <remarks>The prefixes are recorded per routing scope, keyed by the builder the extension is called on, so the check holds in
 /// either mapping order. On a <c>WebApplication</c> the host is both the application builder of <c>UseAISentinel</c> and the endpoint
-/// builder of <c>MapAISentinel</c> and <c>MapAISentinelApprovalServer</c>, so all three are compared. An <c>app.Map</c> branch and
-/// the endpoint builder its own <c>UseEndpoints</c> passes are scopes of their own: their routes live under the branch's path, so
-/// they are compared only with mappings on the same builder. A mapping inside a route group is not compared: the group's own prefix
-/// is not visible to it.</remarks>
+/// builder of <c>MapAISentinel</c> and <c>MapAISentinelApprovalServer</c>, so all three are compared. A route group, an
+/// <c>app.Map</c> branch and the endpoint builder a <c>UseEndpoints</c> call passes are scopes of their own, compared only with
+/// mappings on the same builder: the routes of a group or branch live under its own prefix, which the mapping does not see. In a host
+/// without <c>WebApplication</c>, <c>UseAISentinel</c> on the application builder and the approval server in its <c>UseEndpoints</c>
+/// are therefore not compared; issue #788 tracks that host shape.</remarks>
 internal static class DashboardPrefixGuard
 {
     private static readonly ConditionalWeakTable<object, Mapped> _scopes = new();

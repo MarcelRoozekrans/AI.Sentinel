@@ -25,10 +25,7 @@ public static class ApplicationBuilderExtensions
     {
         ArgumentNullException.ThrowIfNull(endpoints);
         ArgumentNullException.ThrowIfNull(pathPrefix);
-        if (endpoints is not RouteGroupBuilder)
-        {
-            DashboardPrefixGuard.DashboardMapped(endpoints, pathPrefix);
-        }
+        DashboardPrefixGuard.DashboardMapped(endpoints, pathPrefix);
 
         var group = endpoints.MapGroup(pathPrefix);
         group.MapGet("/", DashboardHandlers.IndexAsync);

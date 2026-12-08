@@ -128,7 +128,20 @@ public sealed class DashboardApprovalServerPrefixTests : IDisposable
         app.MapAISentinelApprovalServer();
     }
 
-    // A group's own prefix is not visible to the mapping, so a dashboard in a group is not compared.
+    // Both mappings on one group share its prefix, so their prefixes under it are compared as at the root.
+    [Fact]
+    public async Task ApprovalServer_UnderTheDashboard_OnTheSameGroup_Throws_Issue773()
+    {
+        await using var app = BuildApp();
+        var group = app.MapGroup("/tenant");
+        group.MapAISentinel("/ai-sentinel");
+
+        var ex = Assert.Throws<InvalidOperationException>(() => group.MapAISentinelApprovalServer());
+
+        AssertNamesBothPrefixes(ex, "/ai-sentinel", "/ai-sentinel/approvals");
+    }
+
+    // A group is a scope of its own: its routes live under its prefix, so a dashboard in a group is not compared with the root.
     [Fact]
     public async Task Dashboard_InAGroup_IsNotCompared()
     {

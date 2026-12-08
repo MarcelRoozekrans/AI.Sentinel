@@ -51,10 +51,7 @@ public static class ApprovalServerExtensions
         ArgumentNullException.ThrowIfNull(endpoints);
         ArgumentNullException.ThrowIfNull(pathPrefix);
         var services = endpoints.ServiceProvider;
-        if (endpoints is not RouteGroupBuilder)
-        {
-            DashboardPrefixGuard.ApprovalServerMapped(endpoints, pathPrefix);
-        }
+        DashboardPrefixGuard.ApprovalServerMapped(endpoints, pathPrefix);
 
         var handlers = new ApprovalEndpoints(
             services.GetRequiredService<ServerApprovalStore>(),
