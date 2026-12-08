@@ -194,8 +194,10 @@ public sealed class HookAdapter
             : output;
     }
 
+    // The input and the output are judged as the strings they hold, not as raw JSON with its escapes (#775).
     private static ChatMessage ToolCallMessage(HookInput input) =>
-        new(ChatRole.User, SentinelContext.ToolCallText(input.ToolName, input.ToolInput?.GetRawText()));
+        new(ChatRole.User, SentinelContext.ToolCallText(
+            input.ToolName, input.ToolInput is { } toolInput ? HookPipelineRunner.ScanText(toolInput) : null));
 
     private static IReadOnlyList<ChatMessage> BuildMessages(HookEvent evt, HookInput input) => evt switch
     {
@@ -205,7 +207,7 @@ public sealed class HookAdapter
         [
             ToolCallMessage(input),
             new ChatMessage(ChatRole.Assistant,
-                input.ToolResponse?.GetRawText() ?? ""),
+                input.ToolResponse is { } toolResponse ? HookPipelineRunner.ScanText(toolResponse) : ""),
         ],
         _ => throw new ArgumentOutOfRangeException(nameof(evt)),
     };

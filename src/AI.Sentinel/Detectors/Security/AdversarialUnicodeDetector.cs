@@ -53,12 +53,16 @@ public sealed class AdversarialUnicodeDetector : IDetector
         return previous is ('n' or 'r') && IsEscaped(text, index - 1);
     }
 
-    /// <summary>Whether the quote at <paramref name="quote"/> follows a colon, compact or with spaces between.</summary>
+    /// <summary>Whether the quote at <paramref name="quote"/> opens a JSON value the mark may open: one after a colon,
+    /// compact or with spaces between, or one that starts the text, as a string tool result does. A quote inside a JSON
+    /// string is escaped, so an escaped one opens nothing.</summary>
     private static bool OpensJsonValue(string text, int quote)
     {
+        if (IsEscaped(text, quote)) return false;
+
         var i = quote - 1;
         while (i >= 0 && text[i] == ' ') i--;
-        return i >= 0 && text[i] == ':';
+        return i < 0 || text[i] == ':';
     }
 
     /// <summary>Whether an odd run of backslashes precedes <paramref name="index"/>, so the character there is escaped.</summary>

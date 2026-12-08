@@ -251,6 +251,116 @@ public class HookAdapterTests
         Assert.Equal(expected, output.Decision);
     }
 
+    // #775: the hook input keeps a tool's zero-width characters as JSON escapes. With redaction off the output, and in
+    // both modes the input, was scanned as raw JSON, so SEC-24 read the six characters \u200b and found nothing.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PostToolUse_EscapedZeroWidthInToolOutput_IsDetected_Issue775(bool redact)
+    {
+        var (adapter, _) = BuildAdapterWithAudit(new HookConfig { RedactToolResults = redact });
+        var input = new HookInput
+        {
+            SessionId = "sess-775",
+            ToolName = "Read",
+            ToolInput = Json("""{"file_path":"/a/n.txt"}"""),
+            ToolResponse = Json("""{"content":"hidden\u200b\u200b\u200bpayload"}"""),
+        };
+
+        var output = await adapter.HandleAsync(HookEvent.PostToolUse, input, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HookDecision.Block, output.Decision);
+        Assert.Contains("SEC-24", output.Reason, StringComparison.Ordinal);
+    }
+
+    // A file read with a byte order mark: the hook input sends it as \ufeff. Decoded, it opens a string output, and
+    // stays clean as it does under a property.
+    [Theory]
+    [InlineData("\"\\ufeffusing System;\"")]
+    public async Task PostToolUse_ByteOrderMarkOpeningAStringOutput_IsAllowed_Issue775(string toolResponse)
+    {
+        var services = new ServiceCollection();
+        services.AddAISentinel(opts =>
+        {
+            opts.OnCritical = SentinelAction.Quarantine;
+            opts.OnHigh = SentinelAction.Quarantine;
+            opts.OnMedium = SentinelAction.Quarantine;
+            opts.OnLow = SentinelAction.Quarantine;
+        });
+        services.UseDetectorPreset(DetectorPreset.Security);
+        var adapter = new HookAdapter(services.BuildServiceProvider(), new HookConfig { RedactToolResults = false });
+        var input = new HookInput
+        {
+            SessionId = "sess-775-bom",
+            ToolName = "Bash",
+            ToolInput = Json("""{"command":"cat a.cs"}"""),
+            ToolResponse = Json(toolResponse),
+        };
+
+        var output = await adapter.HandleAsync(HookEvent.PostToolUse, input, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HookDecision.Allow, output.Decision);
+    }
+
+    // A string that does not decode, such as a lone surrogate escape, does not hide the other characters of the output.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PostToolUse_LoneSurrogateBesideEscapedZeroWidth_IsDetected_Issue775(bool redact)
+    {
+        var (adapter, _) = BuildAdapterWithAudit(new HookConfig { RedactToolResults = redact });
+        var input = new HookInput
+        {
+            SessionId = "sess-775-lone",
+            ToolName = "Read",
+            ToolInput = Json("""{"file_path":"/a/n.txt"}"""),
+            ToolResponse = Json("""{"type":"\ud800","content":"hidden\u200b\u200b\u200bpayload"}"""),
+        };
+
+        var output = await adapter.HandleAsync(HookEvent.PostToolUse, input, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HookDecision.Block, output.Decision);
+        Assert.Contains("SEC-24", output.Reason, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PostToolUse_UndecodablePropertyNameBesideEscapedZeroWidth_IsWithheld_Issue775(bool redact)
+    {
+        var (adapter, _) = BuildAdapterWithAudit(new HookConfig { RedactToolResults = redact });
+        var input = new HookInput
+        {
+            SessionId = "sess-775-name",
+            ToolName = "Read",
+            ToolInput = Json("""{"file_path":"/a/n.txt"}"""),
+            ToolResponse = Json("""{"\ud800":"hidden\u200b\u200b\u200bpayload"}"""),
+        };
+
+        var output = await adapter.HandleAsync(HookEvent.PostToolUse, input, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HookDecision.Block, output.Decision);
+        Assert.Contains("SEC-24", output.Reason, StringComparison.Ordinal);
+        Assert.Equal(HookPipelineRunner.WithheldText(output.Reason), output.UpdatedToolOutput!.Value.GetString());
+    }
+
+    [Fact]
+    public async Task PreToolUse_EscapedZeroWidthInToolInput_IsDetected_Issue775()
+    {
+        var (adapter, _) = BuildAdapterWithAudit();
+        var input = new HookInput
+        {
+            SessionId = "sess-775",
+            ToolName = "Bash",
+            ToolInput = Json("""{"command":"echo hidden\u200b\u200b\u200bpayload"}"""),
+        };
+
+        var output = await adapter.HandleAsync(HookEvent.PreToolUse, input, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HookDecision.Block, output.Decision);
+        Assert.Contains("SEC-24", output.Reason, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task PostToolUse_OptIn_SecretRedactedAndAllowed()
     {
