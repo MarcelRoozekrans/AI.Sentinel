@@ -169,6 +169,61 @@ public sealed class DashboardApprovalServerPrefixTests : IDisposable
         AssertNamesBothPrefixes(ex, "/{tenant}/ai-sentinel", "/{org}/ai-sentinel/approvals");
     }
 
+    // Routing gives an optional parameter, or one with a default, the same rank as a required one, so a request that holds the
+    // segment matches both routes and throws an ambiguous match.
+    [Theory]
+    [InlineData("/{tenant?}/ai-sentinel")]
+    [InlineData("/{tenant=acme}/ai-sentinel")]
+    public async Task ApprovalServer_UnderADashboardWithAnOptionalParameter_Throws_Issue773(string dashboard)
+    {
+        await using var app = BuildApp();
+        app.MapAISentinel(dashboard);
+
+        var ex = Assert.Throws<InvalidOperationException>(() => app.MapAISentinelApprovalServer("/{org}/ai-sentinel/approvals"));
+
+        AssertNamesBothPrefixes(ex, dashboard, "/{org}/ai-sentinel/approvals");
+    }
+
+    [Fact]
+    public async Task Dashboard_WithARequiredParameter_OverAnOptionalApprovalServerParameter_Throws_Issue773()
+    {
+        await using var app = BuildApp();
+        app.MapAISentinelApprovalServer("/{org?}/ai-sentinel/approvals");
+
+        var ex = Assert.Throws<InvalidOperationException>(() => app.MapAISentinel("/{tenant}/ai-sentinel"));
+
+        AssertNamesBothPrefixes(ex, "/{tenant}/ai-sentinel", "/{org?}/ai-sentinel/approvals");
+    }
+
+    // Constraint names are not case-sensitive, so {tenant:int} and {org:INT} accept the same segments.
+    [Fact]
+    public async Task ApprovalServer_UnderADashboardWithTheSameConstraint_Throws_Issue773()
+    {
+        await using var app = BuildApp();
+        app.MapAISentinel("/{tenant:int}/ai-sentinel");
+
+        var ex = Assert.Throws<InvalidOperationException>(() => app.MapAISentinelApprovalServer("/{org:INT}/ai-sentinel/approvals"));
+
+        AssertNamesBothPrefixes(ex, "/{tenant:int}/ai-sentinel", "/{org:INT}/ai-sentinel/approvals");
+    }
+
+    // No segment is both an int and alphabetic, so routing picks the one route whose constraint a request meets.
+    [Fact]
+    public async Task Dashboard_WithADisjointConstraint_MapsNextToTheApprovalServer()
+    {
+        await using var app = BuildApp();
+        app.MapAISentinel("/{tenant:int}/ai-sentinel");
+        app.MapAISentinelApprovalServer("/{org:alpha}/ai-sentinel/approvals");
+    }
+
+    [Fact]
+    public async Task ApprovalServer_WithADisjointConstraint_ThenTheDashboard_Maps()
+    {
+        await using var app = BuildApp();
+        app.MapAISentinelApprovalServer("/{org:alpha}/ai-sentinel/approvals");
+        app.MapAISentinel("/{tenant:int}/ai-sentinel");
+    }
+
     // Both mappings on one group share its prefix, so their prefixes under it are compared as at the root.
     [Fact]
     public async Task ApprovalServer_UnderTheDashboard_OnTheSameGroup_Throws_Issue773()

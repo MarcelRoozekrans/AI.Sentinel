@@ -12,7 +12,9 @@ namespace AI.Sentinel.AspNetCore.ServerApprovals;
 /// <remarks>
 /// <para><c>MapAISentinel</c> maps endpoints, which take only their own routes, so its routes are compared with the approval server's
 /// route by route: two routes collide when they have the same method and the same segments, where a parameter matches a parameter of the
-/// same kind whatever its name, as routing ranks them. The branch of <c>UseAISentinel</c> takes every request under its prefix, so it
+/// same kind whatever its name, as routing ranks them. Optional and required parameters are the same kind; constrained parameters
+/// match only with the same constraints, so disjoint ones such as <c>int</c> and <c>alpha</c> are not reported, and neither are other
+/// different constraints that a segment can meet both of, such as <c>int</c> and <c>min(1)</c>. The branch of <c>UseAISentinel</c> takes every request under its prefix, so it
 /// collides with an approval server whose literal prefix lies under it.</para>
 /// <para>The mappings are recorded per routing scope, keyed by the builder the extension is called on, so the check holds in either
 /// mapping order. On a <c>WebApplication</c> the host is both the application builder of <c>UseAISentinel</c> and the endpoint builder of
@@ -138,7 +140,12 @@ internal static class DashboardPrefixGuard
     }
 
     // One key per segment in routing's terms: a literal matches only the same text, ignoring case; a parameter matches a parameter of
-    // the same kind, whatever its name.
+    // the same kind, whatever its name. Routing ranks an optional parameter, or one with a default, as a required one, and a request
+    // holding the segment matches both, so optionality is not part of the key. A constrained parameter ranks above an unconstrained one,
+    // so the two never collide; two constrained ones are keyed by their constraints, sorted and ignoring case, so int and alpha, which no
+    // segment meets both of, are not reported. Different constraints that accept a common segment, such as int and min(1), are not
+    // reported either: whether two constraints overlap is not known for a custom one, and a guard that fails the host must not reject a
+    // mapping routing can serve.
     private static List<string> Keys(RoutePattern pattern) =>
         [.. pattern.PathSegments.Select(segment =>
         {
@@ -150,13 +157,19 @@ internal static class DashboardPrefixGuard
                     RoutePatternLiteralPart literal => "=" + literal.Content.ToUpperInvariant(),
                     RoutePatternSeparatorPart separator => "=" + separator.Content,
                     RoutePatternParameterPart parameter =>
-                        "{" + (parameter.IsCatchAll ? "*" : string.Empty) + (parameter.IsOptional ? "?" : string.Empty) +
-                        (parameter.ParameterPolicies.Count > 0 ? ":" : string.Empty) + "}",
+                        "{" + (parameter.IsCatchAll ? "*" : string.Empty) + Constraints(parameter) + "}",
                     _ => "?",
                 });
             }
             return key.ToString();
         })];
+
+    private static string Constraints(RoutePatternParameterPart parameter) =>
+        parameter.ParameterPolicies.Count == 0
+            ? string.Empty
+            : ":" + string.Join(':', parameter.ParameterPolicies
+                .Select(policy => (policy.Content ?? policy.ParameterPolicy?.GetType().FullName ?? string.Empty).ToUpperInvariant())
+                .Order(StringComparer.Ordinal));
 
     private sealed class Mapping
     {
