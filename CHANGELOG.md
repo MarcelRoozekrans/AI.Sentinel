@@ -9,6 +9,13 @@ Subsequent entries are generated automatically by
 [release-please](https://github.com/googleapis/release-please) from
 [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [7.3.2](https://github.com/MarcelRoozekrans/AI.Sentinel/compare/v7.3.1...v7.3.2) (2026-12-08)
+
+
+### Bug Fixes
+
+* **hooks:** scan tool inputs and outputs as the strings they hold ([ba9597e](https://github.com/MarcelRoozekrans/AI.Sentinel/commit/ba9597ea0a9fbc0a86c011fd59f97ce2aa73c3e8)), closes [#775](https://github.com/MarcelRoozekrans/AI.Sentinel/issues/775)
+
 ## [7.3.1](https://github.com/MarcelRoozekrans/AI.Sentinel/compare/v7.3.0...v7.3.1) (2026-12-07)
 
 
