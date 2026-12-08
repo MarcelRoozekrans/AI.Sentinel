@@ -1,5 +1,5 @@
+using System.Collections.Frozen;
 using System.Text.Json;
-using AI.Sentinel.ClaudeCode;
 
 namespace AI.Sentinel.Copilot;
 
@@ -26,9 +26,14 @@ internal static class CopilotToolResult
             : null;
     }
 
-    /// <summary>The <c>resultType</c> or <c>result_type</c> string of <paramref name="result"/>, such as <c>success</c> or
-    /// <c>failure</c>; <see langword="null"/> when the result is not an object holding one, or the value is not
-    /// identifier-like, so free text cannot reach the model through it.</summary>
+    // Copilot's statuses of a tool result. Any other value, also an identifier-like one such as an IBAN a detector
+    // flagged, is not carried into the replaced result, where the model would read it (#776).
+    private static readonly FrozenSet<string> _resultTypes = FrozenSet.ToFrozenSet(
+        ["success", "failure", "rejected", "denied"], StringComparer.Ordinal);
+
+    /// <summary>The <c>resultType</c> or <c>result_type</c> string of <paramref name="result"/>: <c>success</c>,
+    /// <c>failure</c>, <c>rejected</c> or <c>denied</c>; <see langword="null"/> when the result is not an object holding
+    /// one, or the value is another, so neither free text nor a flagged value reaches the model through it.</summary>
     internal static string? ResultType(JsonElement result)
     {
         if (result.ValueKind != JsonValueKind.Object)
@@ -41,6 +46,6 @@ internal static class CopilotToolResult
             : result.TryGetProperty("result_type", out var snake) && snake.ValueKind == JsonValueKind.String
                 ? snake.GetString()
                 : null;
-        return HookPipelineRunner.IsDiscriminator(value) ? value : null;
+        return value is not null && _resultTypes.Contains(value) ? value : null;
     }
 }

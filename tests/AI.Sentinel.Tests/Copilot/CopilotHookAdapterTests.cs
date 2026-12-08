@@ -597,7 +597,11 @@ public class CopilotHookAdapterTests
     [InlineData("resultType", "failure", "failure")]
     [InlineData("result_type", "denied", "denied")]
     [InlineData("resultType", "success", "success")]
+    [InlineData("resultType", "rejected", "rejected")]
     [InlineData("resultType", "not a status!", null)]
+    // #776: only Copilot's own statuses are carried; an identifier-like value such as an IBAN is not.
+    [InlineData("resultType", "DE89370400440532013000", null)]
+    [InlineData("resultType", "partial", null)]
     public async Task PostToolUse_CarriesOriginalResultType(string key, string value, string? expected)
     {
         var (adapter, _) = BuildAdapterWithAudit(configure: UncapIndirectInjection);
