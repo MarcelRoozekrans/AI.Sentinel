@@ -1,11 +1,28 @@
 using AI.Sentinel.AspNetCore.ServerApprovals;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 
 namespace AI.Sentinel.AspNetCore;
 
 public static class ApplicationBuilderExtensions
 {
+    // The dashboard's routes under its prefix, mapped from this one table so the prefix check of #773 compares the routes it maps.
+    private static readonly (string Method, string Template, Delegate Handler)[] DashboardRoutes =
+    [
+        (HttpMethods.Get, "/", DashboardHandlers.IndexAsync),
+        (HttpMethods.Get, "/api/stats", DashboardHandlers.StatsAsync),
+        (HttpMethods.Get, "/api/feed", DashboardHandlers.LiveFeedAsync),
+        (HttpMethods.Get, "/api/trend", DashboardHandlers.TrendAsync),
+        (HttpMethods.Get, "/api/export.ndjson", DashboardHandlers.ExportNdjsonAsync),
+        (HttpMethods.Get, "/api/trs", DashboardHandlers.TrsStreamAsync),
+        (HttpMethods.Get, "/api/approvals", DashboardHandlers.ListApprovalsAsync),
+        (HttpMethods.Get, "/approvals/{id}", DashboardHandlers.ApprovalPageAsync),
+        (HttpMethods.Post, "/api/approvals/{id}/approve", DashboardHandlers.ApproveAsync),
+        (HttpMethods.Post, "/api/approvals/{id}/deny", DashboardHandlers.DenyAsync),
+        (HttpMethods.Get, "/static/{file}", DashboardHandlers.StaticFileAsync),
+    ];
+
     /// <summary>
     /// Maps the AI.Sentinel dashboard endpoints under <paramref name="pathPrefix"/> on the
     /// host's endpoint route builder. Returns the <see cref="RouteGroupBuilder"/> so the caller
@@ -17,28 +34,22 @@ public static class ApplicationBuilderExtensions
     /// policies because the routes participate in normal endpoint matching.
     /// </para>
     /// </summary>
-    /// <exception cref="InvalidOperationException">The approval server is mapped on the same builder at <paramref name="pathPrefix"/> or
-    /// under it: the dashboard's routes would collide with its routes.</exception>
+    /// <exception cref="InvalidOperationException">The approval server mapped on the same builder has a route of the dashboard, such as
+    /// <c>GET /ai-sentinel/approvals/{id}</c> when the dashboard is at <c>/ai-sentinel</c>: neither could be served.</exception>
     public static RouteGroupBuilder MapAISentinel(
         this IEndpointRouteBuilder endpoints,
         string pathPrefix = "/ai-sentinel")
     {
         ArgumentNullException.ThrowIfNull(endpoints);
         ArgumentNullException.ThrowIfNull(pathPrefix);
-        DashboardPrefixGuard.DashboardMapped(endpoints, pathPrefix);
+        var routes = DashboardRoutes;
+        DashboardPrefixGuard.DashboardMapped(endpoints, pathPrefix, routes.Select(r => new EndpointRoute(r.Method, r.Template)));
 
         var group = endpoints.MapGroup(pathPrefix);
-        group.MapGet("/", DashboardHandlers.IndexAsync);
-        group.MapGet("/api/stats", DashboardHandlers.StatsAsync);
-        group.MapGet("/api/feed", DashboardHandlers.LiveFeedAsync);
-        group.MapGet("/api/trend", DashboardHandlers.TrendAsync);
-        group.MapGet("/api/export.ndjson", DashboardHandlers.ExportNdjsonAsync);
-        group.MapGet("/api/trs", DashboardHandlers.TrsStreamAsync);
-        group.MapGet("/api/approvals", DashboardHandlers.ListApprovalsAsync);
-        group.MapGet("/approvals/{id}", DashboardHandlers.ApprovalPageAsync);
-        group.MapPost("/api/approvals/{id}/approve", DashboardHandlers.ApproveAsync);
-        group.MapPost("/api/approvals/{id}/deny", DashboardHandlers.DenyAsync);
-        group.MapGet("/static/{file}", DashboardHandlers.StaticFileAsync);
+        foreach (var (method, template, handler) in routes)
+        {
+            group.MapMethods(template, [method], handler);
+        }
         return group;
     }
 
@@ -64,7 +75,7 @@ public static class ApplicationBuilderExtensions
     {
         ArgumentNullException.ThrowIfNull(app);
         ArgumentNullException.ThrowIfNull(pathPrefix);
-        DashboardPrefixGuard.DashboardMapped(app, pathPrefix);
+        DashboardPrefixGuard.DashboardBranchMapped(app, pathPrefix);
 
         app.Map(pathPrefix, branch =>
         {

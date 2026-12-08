@@ -128,6 +128,47 @@ public sealed class DashboardApprovalServerPrefixTests : IDisposable
         app.MapAISentinelApprovalServer();
     }
 
+    // MapGroup prefixes each endpoint and takes no other request, so a dashboard at the root maps /approvals/{id}, not the approval
+    // server's /ai-sentinel/approvals/{id}.
+    [Fact]
+    public async Task Dashboard_AtTheRoot_MapsNextToTheApprovalServer()
+    {
+        await using var app = BuildApp();
+        app.MapAISentinel("/");
+        app.MapAISentinelApprovalServer();
+    }
+
+    [Fact]
+    public async Task ApprovalServer_ThenADashboardAtTheRoot_Maps()
+    {
+        await using var app = BuildApp();
+        app.MapAISentinelApprovalServer();
+        app.MapAISentinel("/");
+    }
+
+    // Routing ranks parameters by kind, not by name, so {tenant} and {org} make the same route.
+    [Fact]
+    public async Task ApprovalServer_UnderADashboardWithAnotherParameterName_Throws_Issue773()
+    {
+        await using var app = BuildApp();
+        app.MapAISentinel("/{tenant}/ai-sentinel");
+
+        var ex = Assert.Throws<InvalidOperationException>(() => app.MapAISentinelApprovalServer("/{org}/ai-sentinel/approvals"));
+
+        AssertNamesBothPrefixes(ex, "/{tenant}/ai-sentinel", "/{org}/ai-sentinel/approvals");
+    }
+
+    [Fact]
+    public async Task Dashboard_WithAnotherParameterName_OverTheApprovalServer_Throws_Issue773()
+    {
+        await using var app = BuildApp();
+        app.MapAISentinelApprovalServer("/{org}/ai-sentinel/approvals");
+
+        var ex = Assert.Throws<InvalidOperationException>(() => app.MapAISentinel("/{tenant}/ai-sentinel"));
+
+        AssertNamesBothPrefixes(ex, "/{tenant}/ai-sentinel", "/{org}/ai-sentinel/approvals");
+    }
+
     // Both mappings on one group share its prefix, so their prefixes under it are compared as at the root.
     [Fact]
     public async Task ApprovalServer_UnderTheDashboard_OnTheSameGroup_Throws_Issue773()
