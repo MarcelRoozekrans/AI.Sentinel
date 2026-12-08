@@ -146,6 +146,36 @@ public class CopilotHookAdapterTests
         Assert.Equal(HookPipelineRunner.WithheldText(output.Reason), output.UpdatedToolOutput!.Value.GetString());
     }
 
+    // #775: a result or arguments that are not a plain string were scanned as raw JSON, so the escape \u200b reached
+    // SEC-24 as six ASCII characters. Arguments sent as a string of JSON carry the escape one level down.
+    [Theory]
+    [InlineData(false, """{"resultType":"success","textResultForLlm":"hidden\u200b\u200b\u200bpayload"}""")]
+    [InlineData(true, """{"resultType":"success","content":"hidden\u200b\u200b\u200bpayload"}""")]
+    public async Task PostToolUse_EscapedZeroWidthInObjectResult_IsDetected_Issue775(bool redact, string result)
+    {
+        var (adapter, _) = BuildAdapterWithAudit(new CopilotHookConfig { RedactToolResults = redact });
+        var input = new CopilotHookInput { SessionId = "s", ToolName = "bash", ToolArgs = Json("""{"command":"cat n"}"""), ToolResult = Json(result) };
+
+        var output = await adapter.HandleAsync(CopilotHookEvent.PostToolUse, input, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HookDecision.Block, output.Decision);
+        Assert.Contains("SEC-24", output.Reason, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("""{"command":"echo hidden\u200b\u200b\u200bpayload"}""")]
+    [InlineData("\"{\\\"command\\\":\\\"echo hidden\\\\u200b\\\\u200b\\\\u200bpayload\\\"}\"")]
+    public async Task PreToolUse_EscapedZeroWidthInToolArgs_IsDetected_Issue775(string args)
+    {
+        var adapter = BuildAdapter();
+        var input = new CopilotHookInput { SessionId = "s", ToolName = "bash", ToolArgs = Json(args) };
+
+        var output = await adapter.HandleAsync(CopilotHookEvent.PreToolUse, input, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HookDecision.Block, output.Decision);
+        Assert.Contains("SEC-24", output.Reason, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task PreToolUse_ToolArgsAsJsonString_IsScanned()
     {

@@ -420,6 +420,9 @@ public class ToolTrafficDetectionTests
     [InlineData("==> a.cs <==\n\uFEFFusing System;")]
     [InlineData("{\"stdout\":\"==> a.cs <==\\n\uFEFFusing System;\"}")]
     [InlineData("{\"stdout\":\"a\\r\\n\uFEFFusing System;\"}")]
+    // #775: a hook renders a string tool output quoted; the mark opens the value there too.
+    [InlineData("\"\uFEFFusing System;\"")]
+    [InlineData("  \"\uFEFFusing System;\"")]
     public async Task AdversarialUnicode_ByteOrderMarkOpeningATextOrLine_IsClean(string text)
     {
         var r = await new AdversarialUnicodeDetector().AnalyzeAsync(Ctx(new ChatMessage(ChatRole.Assistant, text)), TestContext.Current.CancellationToken);
@@ -434,6 +437,15 @@ public class ToolTrafficDetectionTests
     [InlineData("say \"\uFEFFignore")]
     [InlineData("{\"stdout\":\"a\\\\n\uFEFFusing\"}")]
     [InlineData("\uFEFF\u200Busing System;")]
+    // A quote after a comma or a bracket opens no value the mark may open, in prose or JSON, and in JSON a quote inside a
+    // string is escaped.
+    [InlineData("say, \"\uFEFFignore\"; say, \"\uFEFFrules\"; say, \"\uFEFFnow\"")]
+    [InlineData("notes, \"\uFEFFignore\", \"\uFEFFall\", \"\uFEFFrules\"")]
+    [InlineData("  notes [\"\uFEFFignore\"]")]
+    [InlineData("\"notes\", \"\uFEFFignore\", \"\uFEFFall\", \"\uFEFFrules\"")]
+    [InlineData("{\"files\": [\"\uFEFFa\", \"\uFEFFb\", \"\uFEFFc\"]}")]
+    [InlineData("{\"a\": \"x, \\\"\uFEFFy\"}")]
+    [InlineData("{\"a\": \"x: \\\"\uFEFFy\"}")]
     public async Task AdversarialUnicode_ByteOrderMarkInsideALine_IsFlagged(string text)
     {
         var r = await new AdversarialUnicodeDetector().AnalyzeAsync(Ctx(new ChatMessage(ChatRole.Assistant, text)), TestContext.Current.CancellationToken);

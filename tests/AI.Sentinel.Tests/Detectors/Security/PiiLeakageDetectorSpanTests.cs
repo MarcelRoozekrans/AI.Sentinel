@@ -1,3 +1,4 @@
+using System.Text;
 using Xunit;
 using Microsoft.Extensions.AI;
 using AI.Sentinel.Audit;
@@ -99,6 +100,42 @@ public class PiiLeakageDetectorSpanTests
     [InlineData("a+")]
     public void FindSpans_LongInputWithoutAt_IsEmpty(string unit)
         => Assert.Empty(new PiiLeakageDetector().FindSpans(string.Concat(Enumerable.Repeat(unit, 50_000))));
+
+    // Issue #768: the email pattern restarted at every word boundary and read up to 64 local-part characters
+    // before failing at the missing at sign, about 45 ns a character. 50 million characters took over its
+    // 1000 ms timeout; searched from the at sign they take a few milliseconds, so the test has margin on any runner.
+    [Theory]
+    [InlineData("a-")]
+    [InlineData("a.")]
+    public void FindSpans_FiftyMillionCharactersWithoutAt_DoesNotTimeOut_Issue768(string unit)
+        => Assert.Empty(new PiiLeakageDetector().FindSpans(new StringBuilder(50_000_000).Insert(0, unit, 25_000_000).ToString()));
+
+    // #768: the email pattern finds the local part in a lookbehind. Addresses written back to back give the spans the
+    // plain pattern gave: each starts where the previous one ended, and an at sign right after an address starts none.
+    [Theory]
+    [InlineData("x@jan.jansen+x@mail.example.org", new[] { 0, 12, 12, 19 })]
+    [InlineData("a@b.com@c.org", new[] { 0, 7 })]
+    [InlineData("a@b.com@c.org@d.net", new[] { 0, 7, 8, 11 })]
+    [InlineData("see a.b@c.org, d@e.net.", new[] { 4, 9, 15, 7 })]
+    [InlineData("-foo@bar.com", new[] { 1, 11 })]
+    public void FindSpans_AdjacentEmails_SpansOfThePlainPattern_Issue768(string text, int[] startsAndLengths)
+    {
+        var expected = startsAndLengths.Chunk(2)
+            .Select(p => new RedactionSpan(p[0], p[1], "EMAIL") { Severity = Severity.Medium });
+
+        Assert.Equal(expected, new PiiLeakageDetector().FindSpans(text));
+    }
+
+    // A local part longer than 64 characters is matched from its last word boundary within 64 characters of the at sign.
+    [Fact]
+    public void FindSpans_LongLocalPart_StartsWithin64CharactersOfTheAtSign()
+    {
+        var text = string.Concat(Enumerable.Repeat("a.", 50)) + "@x.com";
+
+        var span = Assert.Single(new PiiLeakageDetector().FindSpans(text));
+
+        Assert.Equal(new RedactionSpan(36, 70, "EMAIL") { Severity = Severity.Medium }, span);
+    }
 
     // JSON, as the scan renders it: a quote between the keyword and the colon, and around the value.
     [Theory]

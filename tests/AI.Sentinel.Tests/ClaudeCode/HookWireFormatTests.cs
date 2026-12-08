@@ -225,6 +225,59 @@ public class HookWireFormatTests
             HookPipelineRunner.WithheldOutput(response, "r").GetRawText());
     }
 
+    // #775: a scan reads a tool input or output as the strings it holds, never with JSON escapes such as \u200b.
+    [Fact]
+    public void ScanText_DecodesEscapedStrings()
+    {
+        var output = JsonDocument.Parse("""{"content":"a\u200bb","n":1}""").RootElement;
+
+        Assert.Equal("{\"content\": \"a\u200Bb\", \"n\": 1}", HookPipelineRunner.ScanText(output));
+    }
+
+    // A string with an escape that does not decode keeps its other characters decoded, and the unpaired surrogate stays
+    // escaped; the other strings of the output are read as usual.
+    [Fact]
+    public void ScanText_LoneSurrogate_StillDecodesOtherEscapes()
+    {
+        var output = JsonDocument.Parse("""{"content":"a\u200bb\ud800","next":"c\u200bd"}""").RootElement;
+
+        Assert.Equal("{\"content\": \"a\u200Bb\\ud800\", \"next\": \"c\u200Bd\"}", HookPipelineRunner.ScanText(output));
+    }
+
+    // A type value that does not decode is not a discriminator: it is withheld, and withholding does not throw.
+    [Fact]
+    public void WithheldOutput_UnreadableType_IsWithheld()
+    {
+        var response = JsonDocument.Parse("""{"type":"\ud800","content":"hidden\u200bpayload"}""").RootElement;
+
+        Assert.Equal(
+            """{"type":"withheld by AI.Sentinel: r","content":"withheld by AI.Sentinel: r"}""",
+            HookPipelineRunner.WithheldOutput(response, "r").GetRawText());
+    }
+
+    // A property name that does not decode makes its object unreadable: the object is judged as its raw text with its
+    // non-ASCII escapes decoded, and its siblings are read as usual.
+    [Fact]
+    public void ScanText_UndecodablePropertyName_RendersTheObjectRaw()
+    {
+        var output = JsonDocument.Parse("""{"inner":{"\ud800":"a\u200bb"},"next":"c\u200bd"}""").RootElement;
+
+        Assert.Equal("{\"inner\": {\"\\ud800\":\"a\u200Bb\"}, \"next\": \"c\u200Bd\"}", HookPipelineRunner.ScanText(output));
+    }
+
+    // A withheld output whose names cannot be read is withheld as the text itself.
+    [Fact]
+    public void WithheldOutput_UndecodablePropertyName_IsTheWithheldText()
+    {
+        var response = JsonDocument.Parse("""{"type":"text","\ud800":"secret"}""").RootElement;
+
+        Assert.Equal("withheld by AI.Sentinel: r", HookPipelineRunner.WithheldOutput(response, "r").GetString());
+    }
+
+    [Fact]
+    public void ScanText_Undefined_IsEmpty()
+        => Assert.Equal("", HookPipelineRunner.ScanText(default));
+
     // Live check: a Bash response's empty stderr stays empty, or Claude Code shows the notice twice.
     [Fact]
     public void WithheldOutput_BashShape_NoticeOnceEmptyStderrKept()
