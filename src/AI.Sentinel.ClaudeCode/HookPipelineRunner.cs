@@ -200,7 +200,8 @@ public static class HookPipelineRunner
     /// nulls and nesting kept. Claude Code ignores a replacement that does not match a built-in tool's output schema and
     /// shows the original instead, so the shape is kept, and so is an identifier-like string value of every property named
     /// <c>type</c>, a discriminator such as Read's <c>"type":"text"</c>. Empty strings stay empty, so a field such as Bash's empty
-    /// <c>stderr</c> does not repeat the notice. A string, an absent response or a null gives the withheld text itself.
+    /// <c>stderr</c> does not repeat the notice. A string, an absent response, a null or a response with a property name
+    /// that does not decode gives the withheld text itself.
     /// </summary>
     internal static JsonElement WithheldOutput(JsonElement toolResponse, string? reason)
     {
@@ -211,9 +212,16 @@ public static class HookPipelineRunner
         }
 
         var buffer = new System.Buffers.ArrayBufferWriter<byte>();
-        using (var writer = new Utf8JsonWriter(buffer))
+        try
         {
+            using var writer = new Utf8JsonWriter(buffer);
             WriteWithheld(toolResponse, text, writer);
+        }
+        catch (InvalidOperationException)
+        {
+            // A property name that does not decode cannot be written back, so the shape cannot be kept: the output is
+            // withheld as the text itself.
+            return JsonString(text);
         }
 
         using var doc = JsonDocument.Parse(buffer.WrittenMemory);

@@ -255,6 +255,25 @@ public class HookWireFormatTests
             HookPipelineRunner.WithheldOutput(response, "r").GetRawText());
     }
 
+    // A property name that does not decode makes its object unreadable: the object is judged as its raw text with its
+    // non-ASCII escapes decoded, and its siblings are read as usual.
+    [Fact]
+    public void ScanText_UndecodablePropertyName_RendersTheObjectRaw()
+    {
+        var output = JsonDocument.Parse("""{"inner":{"\ud800":"a\u200bb"},"next":"c\u200bd"}""").RootElement;
+
+        Assert.Equal("{\"inner\": {\"\\ud800\":\"a\u200Bb\"}, \"next\": \"c\u200Bd\"}", HookPipelineRunner.ScanText(output));
+    }
+
+    // A withheld output whose names cannot be read is withheld as the text itself.
+    [Fact]
+    public void WithheldOutput_UndecodablePropertyName_IsTheWithheldText()
+    {
+        var response = JsonDocument.Parse("""{"type":"text","\ud800":"secret"}""").RootElement;
+
+        Assert.Equal("withheld by AI.Sentinel: r", HookPipelineRunner.WithheldOutput(response, "r").GetString());
+    }
+
     [Fact]
     public void ScanText_Undefined_IsEmpty()
         => Assert.Equal("", HookPipelineRunner.ScanText(default));

@@ -71,19 +71,7 @@ internal readonly record struct HostContent
                 AppendString(element, sb);
                 break;
             case JsonValueKind.Object:
-                sb.Append('{');
-                var firstProperty = true;
-                foreach (var property in element.EnumerateObject())
-                {
-                    if (!firstProperty)
-                    {
-                        sb.Append(", ");
-                    }
-                    firstProperty = false;
-                    JsonScanText.AppendPropertyName(property.Name, sb);
-                    Render(property.Value, sb);
-                }
-                sb.Append('}');
+                AppendObject(element, sb);
                 break;
             case JsonValueKind.Array:
                 sb.Append('[');
@@ -103,6 +91,35 @@ internal readonly record struct HostContent
                 // Numbers, booleans and null: their raw text holds no escapes.
                 sb.Append(element.GetRawText());
                 break;
+        }
+    }
+
+    // A property name that does not decode, such as one holding a lone surrogate escape, makes the object unreadable as
+    // names and values: what was rendered of it is dropped, and the object is judged as its raw JSON text with every
+    // non-ASCII escape written as its character, as an undecodable string is.
+    private static void AppendObject(JsonElement element, StringBuilder sb)
+    {
+        var start = sb.Length;
+        try
+        {
+            sb.Append('{');
+            var firstProperty = true;
+            foreach (var property in element.EnumerateObject())
+            {
+                if (!firstProperty)
+                {
+                    sb.Append(", ");
+                }
+                firstProperty = false;
+                JsonScanText.AppendPropertyName(property.Name, sb);
+                Render(property.Value, sb);
+            }
+            sb.Append('}');
+        }
+        catch (InvalidOperationException)
+        {
+            sb.Length = start;
+            sb.Append(SentinelContext.WithNonAsciiUnescaped(element.GetRawText()));
         }
     }
 

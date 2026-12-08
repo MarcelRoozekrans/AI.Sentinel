@@ -324,6 +324,27 @@ public class HookAdapterTests
         Assert.Contains("SEC-24", output.Reason, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PostToolUse_UndecodablePropertyNameBesideEscapedZeroWidth_IsWithheld_Issue775(bool redact)
+    {
+        var (adapter, _) = BuildAdapterWithAudit(new HookConfig { RedactToolResults = redact });
+        var input = new HookInput
+        {
+            SessionId = "sess-775-name",
+            ToolName = "Read",
+            ToolInput = Json("""{"file_path":"/a/n.txt"}"""),
+            ToolResponse = Json("""{"\ud800":"hidden\u200b\u200b\u200bpayload"}"""),
+        };
+
+        var output = await adapter.HandleAsync(HookEvent.PostToolUse, input, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HookDecision.Block, output.Decision);
+        Assert.Contains("SEC-24", output.Reason, StringComparison.Ordinal);
+        Assert.Equal(HookPipelineRunner.WithheldText(output.Reason), output.UpdatedToolOutput!.Value.GetString());
+    }
+
     [Fact]
     public async Task PreToolUse_EscapedZeroWidthInToolInput_IsDetected_Issue775()
     {

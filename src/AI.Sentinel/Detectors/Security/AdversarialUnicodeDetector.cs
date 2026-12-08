@@ -56,8 +56,9 @@ public sealed class AdversarialUnicodeDetector : IDetector
     /// <summary>Whether the quote at <paramref name="quote"/> opens a JSON value. A quote inside a JSON string is escaped,
     /// so an escaped one never does. One after a colon, compact or with spaces between, does. In a text that is JSON,
     /// one whose first character is <c>{</c>, <c>[</c> or <c>"</c>, so does one that starts the text, as a string tool
-    /// result does, or follows an opening bracket or a comma, as an array's strings do. In prose a comma and a quote
-    /// are only punctuation, so <c>say, "</c> opens nothing.</summary>
+    /// result does, or follows an opening bracket, an opening brace or a comma, as an array's strings and an object's
+    /// names do; a mark that opens a name hides nothing either. In prose a comma and a quote are only punctuation, so
+    /// <c>say, "</c> opens nothing.</summary>
     private static bool OpensJsonValue(string text, int quote)
     {
         if (IsEscaped(text, quote)) return false;
@@ -65,7 +66,7 @@ public sealed class AdversarialUnicodeDetector : IDetector
         var i = quote - 1;
         while (i >= 0 && text[i] == ' ') i--;
         if (i >= 0 && text[i] == ':') return true;
-        return (i < 0 || text[i] is '[' or ',') && IsJsonText(text);
+        return (i < 0 || text[i] is '[' or ',' or '{') && IsJsonText(text);
     }
 
     /// <summary>Whether the first character of <paramref name="text"/> that is not whitespace opens a JSON object, array

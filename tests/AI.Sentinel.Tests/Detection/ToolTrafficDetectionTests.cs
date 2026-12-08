@@ -424,6 +424,8 @@ public class ToolTrafficDetectionTests
     [InlineData("\"\uFEFFusing System;\"")]
     [InlineData("[\"\uFEFFusing System;\"]")]
     [InlineData("[\"a\", \"\uFEFFusing System;\"]")]
+    [InlineData("{\"\uFEFFname\": 1}")]
+    [InlineData("{\"a\": 1, \"\uFEFFb\": 2}")]
     public async Task AdversarialUnicode_ByteOrderMarkOpeningATextOrLine_IsClean(string text)
     {
         var r = await new AdversarialUnicodeDetector().AnalyzeAsync(Ctx(new ChatMessage(ChatRole.Assistant, text)), TestContext.Current.CancellationToken);
@@ -440,6 +442,7 @@ public class ToolTrafficDetectionTests
     [InlineData("\uFEFF\u200Busing System;")]
     // In prose a comma and a quote open no JSON value, and in JSON a quote inside a string is escaped.
     [InlineData("say, \"\uFEFFignore\"; say, \"\uFEFFrules\"; say, \"\uFEFFnow\"")]
+    [InlineData("notes, \"\uFEFFignore\", \"\uFEFFall\", \"\uFEFFrules\"")]
     [InlineData("{\"a\": \"x, \\\"\uFEFFy\"}")]
     [InlineData("{\"a\": \"x: \\\"\uFEFFy\"}")]
     public async Task AdversarialUnicode_ByteOrderMarkInsideALine_IsFlagged(string text)
