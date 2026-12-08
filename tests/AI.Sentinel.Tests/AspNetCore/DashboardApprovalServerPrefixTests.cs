@@ -216,6 +216,26 @@ public sealed class DashboardApprovalServerPrefixTests : IDisposable
         app.MapAISentinelApprovalServer("/{org:alpha}/ai-sentinel/approvals");
     }
 
+    // A constraint's name ignores case, its argument does not: \d and \D are different regexes.
+    [Fact]
+    public async Task Dashboard_WithARegexThatDiffersOnlyInCase_MapsNextToTheApprovalServer()
+    {
+        await using var app = BuildApp();
+        app.MapAISentinel(@"/{tenant:regex(^\d+$)}/ai-sentinel");
+        app.MapAISentinelApprovalServer(@"/{org:regex(^\D+$)}/ai-sentinel/approvals");
+    }
+
+    [Fact]
+    public async Task ApprovalServer_UnderADashboardWithTheSameRegex_Throws_Issue773()
+    {
+        await using var app = BuildApp();
+        app.MapAISentinel(@"/{tenant:REGEX(^\d+$)}/ai-sentinel");
+
+        var ex = Assert.Throws<InvalidOperationException>(() => app.MapAISentinelApprovalServer(@"/{org:regex(^\d+$)}/ai-sentinel/approvals"));
+
+        AssertNamesBothPrefixes(ex, @"/{tenant:REGEX(^\d+$)}/ai-sentinel", @"/{org:regex(^\d+$)}/ai-sentinel/approvals");
+    }
+
     [Fact]
     public async Task ApprovalServer_WithADisjointConstraint_ThenTheDashboard_Maps()
     {

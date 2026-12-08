@@ -142,10 +142,10 @@ internal static class DashboardPrefixGuard
     // One key per segment in routing's terms: a literal matches only the same text, ignoring case; a parameter matches a parameter of
     // the same kind, whatever its name. Routing ranks an optional parameter, or one with a default, as a required one, and a request
     // holding the segment matches both, so optionality is not part of the key. A constrained parameter ranks above an unconstrained one,
-    // so the two never collide; two constrained ones are keyed by their constraints, sorted and ignoring case, so int and alpha, which no
-    // segment meets both of, are not reported. Different constraints that accept a common segment, such as int and min(1), are not
-    // reported either: whether two constraints overlap is not known for a custom one, and a guard that fails the host must not reject a
-    // mapping routing can serve.
+    // so the two never collide; two constrained ones are keyed by their constraints, sorted, with each name ignoring case, so int and
+    // alpha, which no segment meets both of, are not reported. Different constraints that accept a common segment, such as int and
+    // min(1), are not reported either: whether two constraints overlap is not known for a custom one, and a guard that fails the host
+    // must not reject a mapping routing can serve.
     private static List<string> Keys(RoutePattern pattern) =>
         [.. pattern.PathSegments.Select(segment =>
         {
@@ -168,8 +168,15 @@ internal static class DashboardPrefixGuard
         parameter.ParameterPolicies.Count == 0
             ? string.Empty
             : ":" + string.Join(':', parameter.ParameterPolicies
-                .Select(policy => (policy.Content ?? policy.ParameterPolicy?.GetType().FullName ?? string.Empty).ToUpperInvariant())
+                .Select(policy => Constraint(policy.Content ?? policy.ParameterPolicy?.GetType().FullName ?? string.Empty))
                 .Order(StringComparer.Ordinal));
+
+    // A constraint's name ignores case, as routing resolves it; its argument is kept as written, since regex(^\d+$) and regex(^\D+$) differ.
+    private static string Constraint(string content)
+    {
+        var open = content.IndexOf('(', StringComparison.Ordinal);
+        return open < 0 ? content.ToUpperInvariant() : content[..open].ToUpperInvariant() + content[open..];
+    }
 
     private sealed class Mapping
     {
