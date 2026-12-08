@@ -9,6 +9,13 @@ Subsequent entries are generated automatically by
 [release-please](https://github.com/googleapis/release-please) from
 [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [7.3.1](https://github.com/MarcelRoozekrans/AI.Sentinel/compare/v7.3.0...v7.3.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* **detectors:** scan for email addresses in one linear pass ([75c1b95](https://github.com/MarcelRoozekrans/AI.Sentinel/commit/75c1b95e596bff6de29815bb6c9197422fbb60ec)), closes [#768](https://github.com/MarcelRoozekrans/AI.Sentinel/issues/768)
+
 ## [7.3.0](https://github.com/MarcelRoozekrans/AI.Sentinel/compare/v7.2.0...v7.3.0) (2026-12-07)
 
 
