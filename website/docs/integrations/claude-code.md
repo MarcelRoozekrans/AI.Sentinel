@@ -596,7 +596,7 @@ Every new setting is optional and off by default. Without `AddAISentinelPolicyFo
 
 The `http` backend of the approval config sends an approval request to the server, where an administrator or a team lead decides it. Every part is optional and off by default: with no `"backend": "http"` and without `AddAISentinelApprovalServer`, approvals behave as before.
 
-On the server, call `AddAISentinelApprovalServer()` and `MapAISentinelApprovalServer()` next to the policy folder and the administrative audit log, which it needs. A team can run this part on its own, with no central product, and approve and deny over the HTTP API:
+On the server, call `AddAISentinelApprovalServer()` and `MapAISentinelApprovalServer()` next to the policy folder and the administrative audit log, which it needs. If the host also maps the dashboard, give it a prefix of its own, such as `MapAISentinel("/ai-sentinel/dashboard")`. At `/ai-sentinel` its page `/ai-sentinel/approvals/{id}` collides with the approval server's routes. A `WebApplication` host that maps both on the app, or both on one route group, fails at startup with a message that names both prefixes. A team can run this part on its own, with no central product, and approve and deny over the HTTP API:
 
 - `POST /ai-sentinel/approvals` opens a request for the signed-in developer, or returns the open one of the same rule.
 - `GET /ai-sentinel/approvals` lists the pending requests the caller may decide, and `?mine=true` lists their own on a repository a node owns.

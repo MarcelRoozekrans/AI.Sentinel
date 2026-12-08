@@ -2,6 +2,7 @@ using AI.Sentinel.AspNetCore.AdminAudit;
 using AI.Sentinel.AspNetCore.PolicyFolder;
 using AI.Sentinel.AspNetCore.ServerApprovals;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -43,9 +44,13 @@ public static class ApprovalServerExtensions
     /// </list></summary>
     /// <param name="endpoints">The endpoint route builder.</param>
     /// <param name="pathPrefix">The prefix of the endpoints.</param>
+    /// <exception cref="InvalidOperationException">A dashboard mapped on the same builder has one of these routes, such as
+    /// <c>GET /ai-sentinel/approvals/{id}</c> when it is at <c>/ai-sentinel</c>, or the branch of <c>UseAISentinel</c> on it takes the
+    /// requests under <paramref name="pathPrefix"/>. Give the dashboard a prefix of its own, such as <c>/ai-sentinel/dashboard</c>.</exception>
     public static RouteGroupBuilder MapAISentinelApprovalServer(this IEndpointRouteBuilder endpoints, string pathPrefix = DefaultPathPrefix)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
+        ArgumentNullException.ThrowIfNull(pathPrefix);
         var services = endpoints.ServiceProvider;
         var handlers = new ApprovalEndpoints(
             services.GetRequiredService<ServerApprovalStore>(),
@@ -53,12 +58,22 @@ public static class ApprovalServerExtensions
             services.GetRequiredService<AdminAuditLog>(),
             services.GetRequiredService<IOptions<PolicyFolderOptions>>(),
             pathPrefix.TrimEnd('/'));
+        // Mapped from one table so the prefix check of #773 compares the routes it maps.
+        (string Method, string Template, Delegate Handler)[] routes =
+        [
+            (HttpMethods.Post, "/", handlers.CreateAsync),
+            (HttpMethods.Get, "/", handlers.ListAsync),
+            (HttpMethods.Get, "/{id}", handlers.GetAsync),
+            (HttpMethods.Post, "/{id}/approve", handlers.ApproveAsync),
+            (HttpMethods.Post, "/{id}/deny", handlers.DenyAsync),
+        ];
+        DashboardPrefixGuard.ApprovalServerMapped(endpoints, pathPrefix, routes.Select(r => new EndpointRoute(r.Method, r.Template)));
+
         var group = endpoints.MapGroup(pathPrefix);
-        group.MapPost("/", handlers.CreateAsync);
-        group.MapGet("/", handlers.ListAsync);
-        group.MapGet("/{id}", handlers.GetAsync);
-        group.MapPost("/{id}/approve", handlers.ApproveAsync);
-        group.MapPost("/{id}/deny", handlers.DenyAsync);
+        foreach (var (method, template, handler) in routes)
+        {
+            group.MapMethods(template, [method], handler);
+        }
         return group;
     }
 }
