@@ -83,6 +83,51 @@ public sealed class DashboardApprovalServerPrefixTests : IDisposable
         app.MapAISentinelApprovalServer();
     }
 
+    // The route parser drops a leading ~/, so ~/ai-sentinel maps the dashboard at /ai-sentinel.
+    [Fact]
+    public async Task ApprovalServer_UnderATildeDashboardPrefix_Throws_Issue773()
+    {
+        await using var app = BuildApp();
+        app.MapAISentinel("~/ai-sentinel");
+
+        var ex = Assert.Throws<InvalidOperationException>(() => app.MapAISentinelApprovalServer());
+
+        AssertNamesBothPrefixes(ex, "/ai-sentinel", "/ai-sentinel/approvals");
+    }
+
+    [Fact]
+    public async Task TildeDashboard_MappedOverATildeApprovalServer_Throws_Issue773()
+    {
+        await using var app = BuildApp();
+        app.MapAISentinelApprovalServer("~/ai-sentinel/approvals");
+
+        var ex = Assert.Throws<InvalidOperationException>(() => app.MapAISentinel("~/ai-sentinel"));
+
+        AssertNamesBothPrefixes(ex, "/ai-sentinel", "/ai-sentinel/approvals");
+    }
+
+    // An app.Map branch is a routing scope of its own: its dashboard lives at /tenant/ai-sentinel, not over the approval server.
+    [Fact]
+    public async Task DashboardBranch_InAMappedBranch_IsNotCompared()
+    {
+        await using var app = BuildApp();
+        app.Map("/tenant", branch => branch.UseAISentinel());
+        app.MapAISentinelApprovalServer();
+    }
+
+    [Fact]
+    public async Task Dashboard_InTheEndpointsOfAMappedBranch_IsNotCompared()
+    {
+        await using var app = BuildApp();
+        app.UseRouting();
+        app.Map("/tenant", branch =>
+        {
+            branch.UseRouting();
+            branch.UseEndpoints(endpoints => endpoints.MapAISentinel("/ai-sentinel"));
+        });
+        app.MapAISentinelApprovalServer();
+    }
+
     // A group's own prefix is not visible to the mapping, so a dashboard in a group is not compared.
     [Fact]
     public async Task Dashboard_InAGroup_IsNotCompared()

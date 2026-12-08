@@ -7,18 +7,22 @@ namespace AI.Sentinel.AspNetCore.ServerApprovals;
 /// dashboard's page <c>GET /ai-sentinel/approvals/{id}</c> is the same route as the approval server's, which throws an ambiguous match
 /// on every read of a request, and the branch of <c>UseAISentinel</c> takes every request under its prefix.
 /// </summary>
-/// <remarks>The prefixes are recorded per host, keyed by its service provider, so the check holds in either mapping order and for
-/// <c>MapAISentinel</c>, <c>UseAISentinel</c> and <c>UseEndpoints</c> alike. A mapping inside a route group is not compared: the group's
-/// own prefix is not visible to it. Neither is the path of an <c>app.Map</c> branch, so a mapping inside one is compared as if it were
-/// at the root.</remarks>
+/// <remarks>The prefixes are recorded per routing scope, keyed by the builder the extension is called on, so the check holds in
+/// either mapping order. On a <c>WebApplication</c> the host is both the application builder of <c>UseAISentinel</c> and the endpoint
+/// builder of <c>MapAISentinel</c> and <c>MapAISentinelApprovalServer</c>, so all three are compared. An <c>app.Map</c> branch and
+/// the endpoint builder its own <c>UseEndpoints</c> passes are scopes of their own: their routes live under the branch's path, so
+/// they are compared only with mappings on the same builder. A mapping inside a route group is not compared: the group's own prefix
+/// is not visible to it.</remarks>
 internal static class DashboardPrefixGuard
 {
-    private static readonly ConditionalWeakTable<IServiceProvider, Mapped> _hosts = new();
+    private static readonly ConditionalWeakTable<object, Mapped> _scopes = new();
 
-    /// <summary>Records the dashboard's prefix; throws when an approval server already mapped on the host lives under it.</summary>
-    public static void DashboardMapped(IServiceProvider host, string prefix)
+    /// <summary>Records the dashboard's prefix; throws when an approval server already mapped in the scope lives under it.</summary>
+    /// <param name="scope">The application or endpoint builder the dashboard is mapped on.</param>
+    /// <param name="prefix">The dashboard's prefix.</param>
+    public static void DashboardMapped(object scope, string prefix)
     {
-        var mapped = _hosts.GetValue(host, _ => new Mapped());
+        var mapped = _scopes.GetValue(scope, _ => new Mapped());
         var dashboard = Normalize(prefix);
         lock (mapped)
         {
@@ -30,10 +34,12 @@ internal static class DashboardPrefixGuard
         }
     }
 
-    /// <summary>Records the approval server's prefix; throws when it lives under a dashboard already mapped on the host.</summary>
-    public static void ApprovalServerMapped(IServiceProvider host, string prefix)
+    /// <summary>Records the approval server's prefix; throws when it lives under a dashboard already mapped in the scope.</summary>
+    /// <param name="scope">The endpoint builder the approval server is mapped on.</param>
+    /// <param name="prefix">The approval server's prefix.</param>
+    public static void ApprovalServerMapped(object scope, string prefix)
     {
-        var mapped = _hosts.GetValue(host, _ => new Mapped());
+        var mapped = _scopes.GetValue(scope, _ => new Mapped());
         var approvals = Normalize(prefix);
         lock (mapped)
         {
@@ -45,10 +51,17 @@ internal static class DashboardPrefixGuard
         }
     }
 
-    // Without its trailing slashes and with a leading one; the root is the empty string, under which every prefix lives.
+    // Without its trailing slashes and with a leading one; the root is the empty string, under which every prefix lives. The route
+    // parser drops the ~ of a leading ~/, so ~/ai-sentinel is /ai-sentinel.
     private static string Normalize(string prefix)
     {
-        var trimmed = prefix.Trim().TrimEnd('/');
+        var trimmed = prefix.Trim();
+        if (trimmed.StartsWith("~/", StringComparison.Ordinal))
+        {
+            trimmed = trimmed[1..];
+        }
+
+        trimmed = trimmed.TrimEnd('/');
         return trimmed.Length == 0 || trimmed[0] == '/' ? trimmed : "/" + trimmed;
     }
 

@@ -17,7 +17,7 @@ public static class ApplicationBuilderExtensions
     /// policies because the routes participate in normal endpoint matching.
     /// </para>
     /// </summary>
-    /// <exception cref="InvalidOperationException">The approval server is mapped on the same host at <paramref name="pathPrefix"/> or
+    /// <exception cref="InvalidOperationException">The approval server is mapped on the same builder at <paramref name="pathPrefix"/> or
     /// under it: the dashboard's routes would collide with its routes.</exception>
     public static RouteGroupBuilder MapAISentinel(
         this IEndpointRouteBuilder endpoints,
@@ -27,7 +27,7 @@ public static class ApplicationBuilderExtensions
         ArgumentNullException.ThrowIfNull(pathPrefix);
         if (endpoints is not RouteGroupBuilder)
         {
-            DashboardPrefixGuard.DashboardMapped(endpoints.ServiceProvider, pathPrefix);
+            DashboardPrefixGuard.DashboardMapped(endpoints, pathPrefix);
         }
 
         var group = endpoints.MapGroup(pathPrefix);
@@ -58,7 +58,7 @@ public static class ApplicationBuilderExtensions
     /// will outrank this branch and swallow every <c>/ai-sentinel/*</c> request.
     /// </para>
     /// </summary>
-    /// <exception cref="InvalidOperationException">The approval server is mapped on the same host at <paramref name="pathPrefix"/> or
+    /// <exception cref="InvalidOperationException">The approval server is mapped on the same builder at <paramref name="pathPrefix"/> or
     /// under it: this branch would take its requests.</exception>
     public static IApplicationBuilder UseAISentinel(
         this IApplicationBuilder app,
@@ -67,7 +67,7 @@ public static class ApplicationBuilderExtensions
     {
         ArgumentNullException.ThrowIfNull(app);
         ArgumentNullException.ThrowIfNull(pathPrefix);
-        DashboardPrefixGuard.DashboardMapped(app.ApplicationServices, pathPrefix);
+        DashboardPrefixGuard.DashboardMapped(app, pathPrefix);
 
         app.Map(pathPrefix, branch =>
         {
