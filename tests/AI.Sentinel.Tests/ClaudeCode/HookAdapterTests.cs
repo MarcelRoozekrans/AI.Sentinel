@@ -273,12 +273,11 @@ public class HookAdapterTests
         Assert.Contains("SEC-24", output.Reason, StringComparison.Ordinal);
     }
 
-    // A file read with a byte order mark: the hook input sends it as \ufeff. Decoded, it opens a string output or an
-    // array's string, and stays clean as it does under a property.
+    // A file read with a byte order mark: the hook input sends it as \ufeff. Decoded, it opens a string output, and
+    // stays clean as it does under a property.
     [Theory]
     [InlineData("\"\\ufeffusing System;\"")]
-    [InlineData("[\"\\ufeffusing System;\"]")]
-    public async Task PostToolUse_ByteOrderMarkOpeningAStringOrArrayOutput_IsAllowed_Issue775(string toolResponse)
+    public async Task PostToolUse_ByteOrderMarkOpeningAStringOutput_IsAllowed_Issue775(string toolResponse)
     {
         var services = new ServiceCollection();
         services.AddAISentinel(opts =>

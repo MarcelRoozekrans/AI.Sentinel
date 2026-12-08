@@ -37,8 +37,8 @@ public sealed class AdversarialUnicodeDetector : IDetector
     }
 
     /// <summary>
-    /// U+FEFF where a byte order mark sits: at the start of the text, of a JSON string value, an array's included, or of
-    /// a line, the last one raw or JSON-escaped. A file saved with a UTF-8 BOM keeps it when a tool reads it with fs.readFile or cat, so it
+    /// U+FEFF where a byte order mark sits: at the start of the text, of a JSON string value or of a line, the last one
+    /// raw or JSON-escaped. A file saved with a UTF-8 BOM keeps it when a tool reads it with fs.readFile or cat, so it
     /// opens a tool result, or a file's lines in one. There it hides nothing: it splits no word, and a second U+FEFF
     /// after it still counts.
     /// </summary>
@@ -53,29 +53,16 @@ public sealed class AdversarialUnicodeDetector : IDetector
         return previous is ('n' or 'r') && IsEscaped(text, index - 1);
     }
 
-    /// <summary>Whether the quote at <paramref name="quote"/> opens a JSON value. A quote inside a JSON string is escaped,
-    /// so an escaped one never does. One after a colon, compact or with spaces between, does. In a text that is JSON,
-    /// one whose first character is <c>{</c>, <c>[</c> or <c>"</c>, so does one that starts the text, as a string tool
-    /// result does, or follows an opening bracket, an opening brace or a comma, as an array's strings and an object's
-    /// names do; a mark that opens a name hides nothing either. In prose a comma and a quote are only punctuation, so
-    /// <c>say, "</c> opens nothing.</summary>
+    /// <summary>Whether the quote at <paramref name="quote"/> opens a JSON value the mark may open: one after a colon,
+    /// compact or with spaces between, or one that starts the text, as a string tool result does. A quote inside a JSON
+    /// string is escaped, so an escaped one opens nothing.</summary>
     private static bool OpensJsonValue(string text, int quote)
     {
         if (IsEscaped(text, quote)) return false;
 
         var i = quote - 1;
         while (i >= 0 && text[i] == ' ') i--;
-        if (i >= 0 && text[i] == ':') return true;
-        return (i < 0 || text[i] is '[' or ',' or '{') && IsJsonText(text);
-    }
-
-    /// <summary>Whether the first character of <paramref name="text"/> that is not whitespace opens a JSON object, array
-    /// or string. The text holds the quote being judged, so such a character exists.</summary>
-    private static bool IsJsonText(string text)
-    {
-        var i = 0;
-        while (char.IsWhiteSpace(text[i])) i++;
-        return text[i] is '{' or '[' or '"';
+        return i < 0 || text[i] == ':';
     }
 
     /// <summary>Whether an odd run of backslashes precedes <paramref name="index"/>, so the character there is escaped.</summary>
