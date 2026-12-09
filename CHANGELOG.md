@@ -9,6 +9,14 @@ Subsequent entries are generated automatically by
 [release-please](https://github.com/googleapis/release-please) from
 [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [7.3.3](https://github.com/MarcelRoozekrans/AI.Sentinel/compare/v7.3.2...v7.3.3) (2026-12-09)
+
+
+### Bug Fixes
+
+* **aspnetcore:** fail at startup when the approval server lives under the dashboard ([#784](https://github.com/MarcelRoozekrans/AI.Sentinel/issues/784)) ([cfaf73b](https://github.com/MarcelRoozekrans/AI.Sentinel/commit/cfaf73b8674fc40fedb5df8651c7aa61d8d58911)), closes [#773](https://github.com/MarcelRoozekrans/AI.Sentinel/issues/773)
+* **hooks:** keep only known discriminators as type in a withheld output ([#785](https://github.com/MarcelRoozekrans/AI.Sentinel/issues/785)) ([8c8ab7d](https://github.com/MarcelRoozekrans/AI.Sentinel/commit/8c8ab7db8ebf545231bd75a06984a0bd38285648)), closes [#776](https://github.com/MarcelRoozekrans/AI.Sentinel/issues/776)
+
 ## [7.3.2](https://github.com/MarcelRoozekrans/AI.Sentinel/compare/v7.3.1...v7.3.2) (2026-12-08)
 
 
