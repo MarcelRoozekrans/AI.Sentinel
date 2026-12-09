@@ -35,9 +35,9 @@
     <PackageReference Include="ZeroAlloc.Serialisation.SystemTextJson" Version="3.0.1" />
     <PackageReference Include="Microsoft.Extensions.AI.Abstractions" Version="10.11.1" />
     <PackageReference Include="Microsoft.Extensions.AI" Version="10.11.1" />
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.15" />
-    <PackageReference Include="Microsoft.AspNetCore.TestHost" Version="10.0.15" />
-    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.15" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.16" />
+    <PackageReference Include="Microsoft.AspNetCore.TestHost" Version="10.0.16" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.16" />
   </ItemGroup>
   <ItemGroup>
     <None Update="Fixtures\**\*.*">
