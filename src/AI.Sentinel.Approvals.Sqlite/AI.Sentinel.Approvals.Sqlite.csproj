@@ -18,9 +18,12 @@
     <ProjectReference Include="..\AI.Sentinel\AI.Sentinel.csproj" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.16" Condition="'$(TargetFramework)' != 'net11.0'" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="11.0.1" Condition="'$(TargetFramework)' == 'net11.0'" />
-    <!-- CVE-2025-6965 / GHSA-2m69-gcr7-jv3q: pin the native SQLite binary (3.50.3) pulled
-         transitively by Microsoft.Data.Sqlite / EF Core Sqlite (2.1.x is vulnerable). -->
-    <PackageReference Include="SQLitePCLRaw.lib.e_sqlite3" Version="3.53.3" />
+    <!-- CVE-2025-6965 / GHSA-2m69-gcr7-jv3q: on net10.0, Microsoft.Data.Sqlite 10.0.x pulls
+         SQLitePCLRaw 2.1.x, whose native SQLite is vulnerable, so pin the native binary there.
+         On net11.0, Microsoft.Data.Sqlite 11.0.x uses SQLitePCLRaw 3.x, which takes the patched
+         native binary from the SQLite package; a second provider there would ship two copies of
+         e_sqlite3. Drop this pin when net10.0 leaves TargetFrameworks. -->
+    <PackageReference Include="SQLitePCLRaw.lib.e_sqlite3" Version="3.53.3" Condition="'$(TargetFramework)' != 'net11.0'" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.16" Condition="'$(TargetFramework)' != 'net11.0'" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="11.0.1" Condition="'$(TargetFramework)' == 'net11.0'" />
   </ItemGroup>
