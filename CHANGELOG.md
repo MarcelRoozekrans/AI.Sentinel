@@ -9,6 +9,13 @@ Subsequent entries are generated automatically by
 [release-please](https://github.com/googleapis/release-please) from
 [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [7.3.4](https://github.com/MarcelRoozekrans/AI.Sentinel/compare/v7.3.3...v7.3.4) (2026-12-12)
+
+
+### Bug Fixes
+
+* **deps:** split runtime packages per target framework ([ecfda4a](https://github.com/MarcelRoozekrans/AI.Sentinel/commit/ecfda4a2b0f17c47cc5f8df794114764f04a7c1f))
+
 ## [7.3.3](https://github.com/MarcelRoozekrans/AI.Sentinel/compare/v7.3.2...v7.3.3) (2026-12-09)
 
 
