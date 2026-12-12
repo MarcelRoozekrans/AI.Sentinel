@@ -11,6 +11,6 @@
     <ProjectReference Include="..\ChatApp.Client\ChatApp.Client.csproj" />
     <ProjectReference Include="..\ChatApp.Shared\ChatApp.Shared.csproj" />
     <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.Server" Version="11.0.1" />
-    <PackageReference Include="Microsoft.Extensions.AI.OpenAI" Version="10.11.1" />
+    <PackageReference Include="Microsoft.Extensions.AI.OpenAI" Version="11.1.0" />
   </ItemGroup>
 </Project>
