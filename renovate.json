@@ -10,6 +10,12 @@
       "rangeStrategy": "bump"
     },
     {
+      "description": "OpenTelemetry is pinned once per target framework in the csproj files. From 1.21.0 its net10.0 assets depend on the 11.x runtime packages such as System.Diagnostics.DiagnosticSource 11.0.0, so net10.0 stays on 1.20.x and net11.0 takes the current line. This rule keeps the net10.0 entries, recognisable by a current version below 1.21.0, below 1.21.0. The net11.0 entries are unaffected. Lift it when net10.0 leaves TargetFrameworks.",
+      "matchPackageNames": ["OpenTelemetry", "OpenTelemetry.Extensions.Hosting", "OpenTelemetry.Exporter.InMemory"],
+      "matchCurrentVersion": "(,1.21.0)",
+      "allowedVersions": "(,1.21.0)"
+    },
+    {
       "description": "ZeroAlloc.Serialisation.SystemTextJson requires a ZeroAlloc.Serialisation at least as new as itself, and AI.Sentinel.Tests references both directly. The shared preset groups only ZeroAlloc.Serialisation + generator, so the SystemTextJson bump arrived alone in #288, raised that floor past the pinned ZeroAlloc.Serialisation and broke restore with NU1605. Keep the family in one group so it always moves together.",
       "matchManagers": ["nuget"],
       "matchPackageNames": ["ZeroAlloc.Serialisation.SystemTextJson"],
