@@ -31,8 +31,8 @@
     <PackageReference Include="xunit.v3" Version="4.0.4" />
     <PackageReference Include="xunit.runner.visualstudio" Version="4.0.2" />
     <PackageReference Include="NSubstitute" Version="6.2.0" />
-    <PackageReference Include="ZeroAlloc.Serialisation" Version="3.0.1" />
-    <PackageReference Include="ZeroAlloc.Serialisation.SystemTextJson" Version="3.0.1" />
+    <PackageReference Include="ZeroAlloc.Serialisation" Version="3.0.2" />
+    <PackageReference Include="ZeroAlloc.Serialisation.SystemTextJson" Version="3.0.2" />
     <PackageReference Include="Microsoft.Extensions.AI.Abstractions" Version="10.11.1" Condition="'$(TargetFramework)' != 'net11.0'" />
     <PackageReference Include="Microsoft.Extensions.AI.Abstractions" Version="11.1.0" Condition="'$(TargetFramework)' == 'net11.0'" />
     <PackageReference Include="Microsoft.Extensions.AI" Version="10.11.1" Condition="'$(TargetFramework)' != 'net11.0'" />
