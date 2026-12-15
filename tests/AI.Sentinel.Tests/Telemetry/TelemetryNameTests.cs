@@ -116,6 +116,105 @@ public class TelemetryNameTests
         Assert.Single(found);
     }
 
+    [Fact]
+    public async Task AFailedScan_RecordsTheLegacyDurationWithItsErrorType_AndNoScan()
+    {
+        var samples = new ConcurrentQueue<(string Name, object? ErrorType)>();
+        using var listener = ListenToSamples(samples);
+
+        IDetectionPipeline pipeline = new LegacyDetectionPipelineMetrics(new ThrowingPipeline(new InvalidOperationException("boom")));
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            async () => await pipeline.RunAsync(NewContext(), TestContext.Current.CancellationToken));
+
+        var sample = Assert.Single(samples, s => string.Equals(s.Name, "sentinel.scan.ms", StringComparison.Ordinal));
+        Assert.Equal(typeof(InvalidOperationException).FullName, sample.ErrorType);
+        Assert.DoesNotContain(samples, s => string.Equals(s.Name, "sentinel.scans", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task ACancelledScan_RecordsTheLegacyDurationWithoutAnErrorType()
+    {
+        var samples = new ConcurrentQueue<(string Name, object? ErrorType)>();
+        using var listener = ListenToSamples(samples);
+        using var cts = new CancellationTokenSource();
+        await cts.CancelAsync();
+
+        IDetectionPipeline pipeline = new LegacyDetectionPipelineMetrics(new ThrowingPipeline(new OperationCanceledException(cts.Token)));
+        await Assert.ThrowsAsync<OperationCanceledException>(async () => await pipeline.RunAsync(NewContext(), cts.Token));
+
+        var sample = Assert.Single(samples, s => string.Equals(s.Name, "sentinel.scan.ms", StringComparison.Ordinal));
+        Assert.Null(sample.ErrorType);
+        Assert.DoesNotContain(samples, s => string.Equals(s.Name, "sentinel.scans", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task AFailedAppend_RecordsTheLegacyDurationWithItsErrorType_AndNoEntry()
+    {
+        var samples = new ConcurrentQueue<(string Name, object? ErrorType)>();
+        using var listener = ListenToSamples(samples);
+
+        IAuditStore store = new LegacyAuditStoreMetrics(new ThrowingAuditStore(new IOException("disk")));
+        await Assert.ThrowsAsync<IOException>(
+            async () => await store.AppendAsync(NewEntry(), TestContext.Current.CancellationToken));
+
+        var sample = Assert.Single(samples, s => string.Equals(s.Name, "audit.append.ms", StringComparison.Ordinal));
+        Assert.Equal(typeof(IOException).FullName, sample.ErrorType);
+        Assert.DoesNotContain(samples, s => string.Equals(s.Name, "audit.entries", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task ACancelledAppend_RecordsTheLegacyDurationWithoutAnErrorType()
+    {
+        var samples = new ConcurrentQueue<(string Name, object? ErrorType)>();
+        using var listener = ListenToSamples(samples);
+        using var cts = new CancellationTokenSource();
+        await cts.CancelAsync();
+
+        IAuditStore store = new LegacyAuditStoreMetrics(new ThrowingAuditStore(new OperationCanceledException(cts.Token)));
+        await Assert.ThrowsAsync<OperationCanceledException>(async () => await store.AppendAsync(NewEntry(), cts.Token));
+
+        var sample = Assert.Single(samples, s => string.Equals(s.Name, "audit.append.ms", StringComparison.Ordinal));
+        Assert.Null(sample.ErrorType);
+        Assert.DoesNotContain(samples, s => string.Equals(s.Name, "audit.entries", StringComparison.Ordinal));
+    }
+
+    /// <summary>Collects each legacy-name sample with its <c>error.type</c> tag, if any.</summary>
+    private static MeterListener ListenToSamples(ConcurrentQueue<(string Name, object? ErrorType)> samples)
+    {
+        var listener = new MeterListener
+        {
+            InstrumentPublished = (instrument, l) =>
+            {
+                if (string.Equals(instrument.Meter.Name, "ai.sentinel", StringComparison.Ordinal)
+                    && !instrument.Name.StartsWith("ai.sentinel.", StringComparison.Ordinal))
+                    l.EnableMeasurementEvents(instrument);
+            },
+        };
+        listener.SetMeasurementEventCallback<long>((instrument, _, tags, _) => samples.Enqueue((instrument.Name, ErrorTypeOf(tags))));
+        listener.SetMeasurementEventCallback<double>((instrument, _, tags, _) => samples.Enqueue((instrument.Name, ErrorTypeOf(tags))));
+        listener.Start();
+        return listener;
+    }
+
+    private static object? ErrorTypeOf(ReadOnlySpan<KeyValuePair<string, object?>> tags)
+    {
+        foreach (var tag in tags)
+        {
+            if (string.Equals(tag.Key, "error.type", StringComparison.Ordinal))
+                return tag.Value;
+        }
+
+        return null;
+    }
+
+    private static SentinelContext NewContext() => new(
+        new AgentId("a"), new AgentId("b"), SessionId.New(),
+        new List<ChatMessage> { new(ChatRole.User, "hello") }, new List<AuditEntry>());
+
+    private static AuditEntry NewEntry() => new(
+        Id: "e1", Timestamp: DateTimeOffset.UtcNow, Hash: "", PreviousHash: null,
+        Severity: Severity.Low, DetectorId: "TEST-01", Summary: "s");
+
     /// <summary>Collects the name and unit of every instrument on the ai.sentinel meter that records a value.</summary>
     private static MeterListener ListenTo(ConcurrentDictionary<string, string?> names)
     {
@@ -149,6 +248,28 @@ public class TelemetryNameTests
         public DetectorCategory Category => DetectorCategory.Security;
         public ValueTask<DetectionResult> AnalyzeAsync(SentinelContext ctx, CancellationToken ct)
             => ValueTask.FromResult(DetectionResult.WithSeverity(Id, Severity.Critical, "forced critical"));
+    }
+
+    private sealed class ThrowingPipeline(Exception error) : IDetectionPipeline
+    {
+        public IReadOnlyList<IRedactingDetector> Redactors => [];
+
+        public async ValueTask<PipelineResult> RunAsync(SentinelContext ctx, CancellationToken ct)
+        {
+            await Task.Yield();
+            throw error;
+        }
+    }
+
+    private sealed class ThrowingAuditStore(Exception error) : IAuditStore
+    {
+        public async ValueTask<AuditEntry> AppendAsync(AuditEntry entry, CancellationToken ct)
+        {
+            await Task.Yield();
+            throw error;
+        }
+
+        public IAsyncEnumerable<AuditEntry> QueryAsync(AuditQuery query, CancellationToken ct) => throw new NotSupportedException();
     }
 
     private sealed class NoOpChatClient : IChatClient

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Diagnostics.Metrics;
 
 namespace AI.Sentinel.Telemetry;
@@ -14,4 +15,14 @@ internal static class LegacyMetricNames
     internal static readonly Counter<long> AuditEntries = SentinelMetrics.Meter.CreateCounter<long>("audit.entries");
     internal static readonly Histogram<double> AuditAppendMs = SentinelMetrics.Meter.CreateHistogram<double>("audit.append.ms");
     internal static readonly Counter<long> AlertSends = SentinelMetrics.Meter.CreateCounter<long>("alert.sends");
+
+    /// <summary>Records a failed call's duration in milliseconds, tagged with its <c>error.type</c>.</summary>
+    internal static void RecordFailure(Histogram<double> duration, long start, Exception error)
+    {
+        if (!duration.Enabled)
+            return;
+
+        var tags = new TagList { { "error.type", error.GetType().FullName } };
+        duration.Record(Stopwatch.GetElapsedTime(start).TotalMilliseconds, in tags);
+    }
 }
