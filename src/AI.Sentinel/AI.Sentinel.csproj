@@ -19,6 +19,26 @@
     <None Include="..\..\README.md" Pack="true" PackagePath="\" />
   </ItemGroup>
   <ItemGroup>
+    <!-- Registers each [Policy] type's name at module load, for this assembly's own policies and in
+         every consumer through the packed copy below (issue #810). -->
+    <ProjectReference Include="..\AI.Sentinel.Generators\AI.Sentinel.Generators.csproj"
+                      OutputItemType="Analyzer"
+                      ReferenceOutputAssembly="false"
+                      PrivateAssets="all" />
+  </ItemGroup>
+  <!-- Bundle the generator DLL the build produced, asked from the project so output redirection
+       is followed, into analyzers/dotnet/cs, where NuGet hands it to every consumer as an analyzer. -->
+  <Target Name="IncludeGeneratorInPackage" BeforeTargets="_GetPackageFiles">
+    <MSBuild Projects="..\AI.Sentinel.Generators\AI.Sentinel.Generators.csproj"
+             Targets="GetTargetPath"
+             RemoveProperties="TargetFramework;RuntimeIdentifier;SelfContained;PublishAot;PublishTrimmed">
+      <Output TaskParameter="TargetOutputs" ItemName="_SentinelGeneratorAssembly" />
+    </MSBuild>
+    <ItemGroup>
+      <None Include="@(_SentinelGeneratorAssembly)" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+    </ItemGroup>
+  </Target>
+  <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.AI.Abstractions" Version="10.11.1" Condition="'$(TargetFramework)' != 'net11.0'" />
     <PackageReference Include="Microsoft.Extensions.AI.Abstractions" Version="11.1.0" Condition="'$(TargetFramework)' == 'net11.0'" />
     <PackageReference Include="Microsoft.Extensions.AI" Version="10.11.1" Condition="'$(TargetFramework)' != 'net11.0'" />

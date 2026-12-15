@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
 using AI.Sentinel.Approvals;
 using AI.Sentinel.Audit;
 using AI.Sentinel.Domain;
@@ -289,12 +290,6 @@ internal sealed class AuthorizationChatClient : IChatClient
     private async ValueTask AuthorizeFunctionCallAsync(
         FunctionCallContent fnCall, ISecurityContext caller, CancellationToken ct)
     {
-        // Tool arguments are IDictionary<string, object?> with arbitrary value shapes
-        // (primitives, nested objects, arrays). Reflection-based serialisation is required;
-        // a JsonSerializerContext can't statically describe `object?`. AuthorizationChatClient
-        // is opt-in (only wired when the consumer calls AddAuthorizationGuard) so AOT/trimming
-        // consumers must avoid this delegating client. The CLI hooks (sentinel-hook, etc.)
-        // never wire it, so the AOT publish pipeline never reaches this code path at runtime.
         JsonElement argsJson = SerializeArgumentsForAuthorization(fnCall.Arguments);
 
         AuthorizationDecision decision = AuthorizationDecision.Allow;   // satisfies definite-assignment
@@ -377,15 +372,12 @@ internal sealed class AuthorizationChatClient : IChatClient
 
     public void Dispose() => inner.Dispose();
 
-    [UnconditionalSuppressMessage("Trimming", "IL2026:Members annotated with 'RequiresUnreferencedCodeAttribute' require dynamic access otherwise can break functionality when trimming application code", Justification = SerializerJustification)]
-    [UnconditionalSuppressMessage("AotAnalysis", "IL3050:Avoid calling members marked with 'RequiresDynamicCodeAttribute' when publishing as native AOT", Justification = SerializerJustification)]
+    // Through Microsoft.Extensions.AI's own options, as it serializes FunctionCallContent.Arguments:
+    // its source-generated contracts cover the dictionary and JsonElement values, and any other
+    // value type resolves through the same options the chat client already uses.
     private static JsonElement SerializeArgumentsForAuthorization(IDictionary<string, object?>? arguments)
-        => JsonSerializer.SerializeToElement(arguments);
+        => JsonSerializer.SerializeToElement(arguments, ArgumentsTypeInfo);
 
-    private const string SerializerJustification =
-        "Tool argument values are IDictionary<string, object?> with arbitrary shapes; " +
-        "JsonSerializerContext source-gen can't statically describe `object?`. " +
-        "AuthorizationChatClient is opt-in (only wired by AddAuthorizationGuard), and the CLI " +
-        "hooks that AOT-publish never reach this path. Native AOT consumers wiring this client " +
-        "must accept the dynamic-code requirement.";
+    private static readonly JsonTypeInfo<IDictionary<string, object?>?> ArgumentsTypeInfo =
+        (JsonTypeInfo<IDictionary<string, object?>?>)AIJsonUtilities.DefaultOptions.GetTypeInfo(typeof(IDictionary<string, object?>));
 }
