@@ -59,20 +59,22 @@ public static class ApprovalServerExtensions
             services.GetRequiredService<IOptions<PolicyFolderOptions>>(),
             pathPrefix.TrimEnd('/'));
         // Mapped from one table so the prefix check of #773 compares the routes it maps.
-        (string Method, string Template, Delegate Handler)[] routes =
+        // Each entry maps its own handler with a method group, so the request delegate generator binds the
+        // parameters at compile time; a Delegate taken from the table would be bound by reflection at run time.
+        (string Method, string Template, Func<IEndpointRouteBuilder, string, RouteHandlerBuilder> Map)[] routes =
         [
-            (HttpMethods.Post, "/", handlers.CreateAsync),
-            (HttpMethods.Get, "/", handlers.ListAsync),
-            (HttpMethods.Get, "/{id}", handlers.GetAsync),
-            (HttpMethods.Post, "/{id}/approve", handlers.ApproveAsync),
-            (HttpMethods.Post, "/{id}/deny", handlers.DenyAsync),
+            (HttpMethods.Post, "/", (g, t) => g.MapPost(t, handlers.CreateAsync)),
+            (HttpMethods.Get, "/", (g, t) => g.MapGet(t, handlers.ListAsync)),
+            (HttpMethods.Get, "/{id}", (g, t) => g.MapGet(t, handlers.GetAsync)),
+            (HttpMethods.Post, "/{id}/approve", (g, t) => g.MapPost(t, handlers.ApproveAsync)),
+            (HttpMethods.Post, "/{id}/deny", (g, t) => g.MapPost(t, handlers.DenyAsync)),
         ];
         DashboardPrefixGuard.ApprovalServerMapped(endpoints, pathPrefix, routes.Select(r => new EndpointRoute(r.Method, r.Template)));
 
         var group = endpoints.MapGroup(pathPrefix);
-        foreach (var (method, template, handler) in routes)
+        foreach (var (_, template, map) in routes)
         {
-            group.MapMethods(template, [method], handler);
+            map(group, template);
         }
         return group;
     }

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -407,7 +408,8 @@ internal static class DashboardHandlers
 
                 var scoreInputs = BuildScoreInputs(entries);
                 var trs = ThreatRiskScore.Aggregate(scoreInputs);
-                var json = JsonSerializer.Serialize(new { value = trs.Value, stage = trs.Stage.ToString() });
+                // An int and an enum name need no escaping; written by hand to avoid reflection-based serialization.
+                var json = string.Create(CultureInfo.InvariantCulture, $"{{\"value\":{trs.Value},\"stage\":\"{trs.Stage}\"}}");
                 await ctx.Response.WriteAsync($"data: {json}\n\n", ctx.RequestAborted).ConfigureAwait(false);
                 await ctx.Response.Body.FlushAsync(ctx.RequestAborted).ConfigureAwait(false);
                 await Task.Delay(2000, ctx.RequestAborted).ConfigureAwait(false);
