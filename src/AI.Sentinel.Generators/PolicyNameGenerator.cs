@@ -97,12 +97,20 @@ public sealed class PolicyNameGenerator : IIncrementalGenerator
         var parts = new List<string>();
         for (INamedTypeSymbol? t = type; t is not null; t = t.ContainingType)
         {
-            parts.Add(t.Arity == 0 ? t.Name : t.Name + "<" + new string(',', t.Arity - 1) + ">");
+            var name = Escape(t.Name);
+            parts.Add(t.Arity == 0 ? name : name + "<" + new string(',', t.Arity - 1) + ">");
         }
         parts.Reverse();
-        var ns = type.ContainingNamespace is { IsGlobalNamespace: false } n ? n.ToDisplayString() + "." : string.Empty;
-        return "global::" + ns + string.Join(".", parts);
+        // The fully qualified format starts with global:: and escapes keyword names such as @class.
+        var ns = type.ContainingNamespace is { IsGlobalNamespace: false } n
+            ? n.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) + "."
+            : "global::";
+        return ns + string.Join(".", parts);
     }
+
+    // A type named after a keyword, declared as @event, has the metadata name "event".
+    private static string Escape(string name) =>
+        SyntaxFacts.GetKeywordKind(name) == SyntaxKind.None ? name : "@" + name;
 
     private static ImmutableArray<PolicyEntry> FindInReferences(Compilation compilation, CancellationToken ct)
     {

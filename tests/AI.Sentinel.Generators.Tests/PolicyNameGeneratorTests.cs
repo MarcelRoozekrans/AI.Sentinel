@@ -189,6 +189,20 @@ public class PolicyNameGeneratorTests
     }
 
     [Fact]
+    public void GenericPolicyWithKeywordNames_IsEscaped()
+    {
+        var source = Usings.Replace("namespace App;", "namespace @class.App;", StringComparison.Ordinal)
+            + "\n[Policy(\"keyword\")]\ninternal sealed class @event<T> : IAuthorizationPolicy\n" + Body
+            + "\ninternal static class @static<T>\n{\n[Policy(\"nested-keyword\")]\ninternal sealed class @object : IAuthorizationPolicy\n" + Body + "\n}";
+
+        var (output, compilation) = Run(source, []);
+
+        Assert.Contains("Register(typeof(global::@class.App.@event<>), \"keyword\");", output, StringComparison.Ordinal);
+        Assert.Contains("Register(typeof(global::@class.App.@static<>.@object), \"nested-keyword\");", output, StringComparison.Ordinal);
+        AssertCompiles(compilation);
+    }
+
+    [Fact]
     public void FileLocalPolicy_AndPoliciesNestedInOne_AreSkipped()
     {
         var source = Usings
