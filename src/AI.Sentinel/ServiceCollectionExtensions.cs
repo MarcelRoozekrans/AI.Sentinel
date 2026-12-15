@@ -11,6 +11,7 @@ using AI.Sentinel.Detection;
 using AI.Sentinel.Intervention;
 using AI.Sentinel.Screening;
 using AI.Sentinel.Transparency;
+using AI.Sentinel.Telemetry;
 using ZeroAlloc.Authorization;
 
 namespace AI.Sentinel;
@@ -287,20 +288,20 @@ public static class ServiceCollectionExtensions
             ? new WebhookAlertSink(opts.AlertWebhook)
             : NullAlertSink.Instance;
         return new DeduplicatingAlertSink(
-            new AlertSinkInstrumented(raw),
+            new AlertSinkInstrumented(new LegacyAlertSinkMetrics(raw)),
             opts.AlertDeduplicationWindow,
             opts.SessionIdleTimeout);
     }
 
     private static IAuditStore BuildAuditStore(SentinelOptions opts)
-        => new AuditStoreInstrumented(new RingBufferAuditStore(opts.AuditCapacity));
+        => new AuditStoreInstrumented(new LegacyAuditStoreMetrics(new RingBufferAuditStore(opts.AuditCapacity)));
 
     private static InterventionEngine BuildInterventionEngine(SentinelOptions opts, IServiceProvider sp)
         => new(opts, mediator: sp.GetService<IMediator>(), logger: sp.GetService<ILogger<InterventionEngine>>());
 
     private static IDetectionPipeline BuildDetectionPipeline(
         SentinelOptions opts, IServiceProvider sp, EmbeddingScope? embeddingScope)
-        => new DetectionPipelineInstrumented(
+        => new DetectionPipelineInstrumented(new LegacyDetectionPipelineMetrics(
             new DetectionPipeline(
                 sp.GetServices<IDetector>(),
                 opts.GetDetectorConfigurations(),
@@ -309,7 +310,7 @@ public static class ServiceCollectionExtensions
                 opts.OnDetectorFailure,
                 opts.RedactByDefault,
                 embeddingScope: embeddingScope,
-                reviewLimits: new ReviewLimits(opts.MaxReviewsPerScan, opts.ReviewTimeout)));
+                reviewLimits: new ReviewLimits(opts.MaxReviewsPerScan, opts.ReviewTimeout))));
 
     /// <summary>The reviewer a pipeline uses: its own <see cref="SentinelOptions.Reviewer"/>, else the
     /// <see cref="SentinelOptions.EscalationClient"/> shorthand. Named pipelines read their own options.</summary>

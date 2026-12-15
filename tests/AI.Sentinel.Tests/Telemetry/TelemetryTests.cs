@@ -54,13 +54,13 @@ public class TelemetryTests
         Assert.Equal(2, scans.Count);
         Assert.All(scans, scan =>
         {
-            Assert.Equal("None", scan.GetTagItem("sentinel.severity")?.ToString());
-            Assert.Equal("True", scan.GetTagItem("sentinel.is_clean")?.ToString());
+            Assert.Equal("None", scan.GetTagItem("ai.sentinel.severity")?.ToString());
+            Assert.Equal("True", scan.GetTagItem("ai.sentinel.is_clean")?.ToString());
         });
     }
 
     /// <summary>
-    /// Verifies that SentinelPipeline increments the "sentinel.threats" counter with the
+    /// Verifies that SentinelPipeline increments the "ai.sentinel.threats" counter with the
     /// correct severity and detector tags when a threat is detected.
     /// </summary>
     [Fact]
@@ -72,7 +72,7 @@ public class TelemetryTests
         meterListener.InstrumentPublished = (instrument, l) =>
         {
             if (string.Equals(instrument.Meter.Name, "ai.sentinel", StringComparison.Ordinal) &&
-                string.Equals(instrument.Name, "sentinel.threats", StringComparison.Ordinal))
+                string.Equals(instrument.Name, "ai.sentinel.threats", StringComparison.Ordinal))
                 l.EnableMeasurementEvents(instrument);
         };
         meterListener.SetMeasurementEventCallback<long>((instrument, measurement, tags, state) =>

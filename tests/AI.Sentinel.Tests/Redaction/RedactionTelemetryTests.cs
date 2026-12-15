@@ -36,7 +36,7 @@ public class RedactionTelemetryTests
         meterListener.InstrumentPublished = (instrument, l) =>
         {
             if (string.Equals(instrument.Meter.Name, "ai.sentinel", StringComparison.Ordinal) &&
-                string.Equals(instrument.Name, "sentinel.threats", StringComparison.Ordinal))
+                string.Equals(instrument.Name, "ai.sentinel.threats", StringComparison.Ordinal))
             {
                 l.EnableMeasurementEvents(instrument);
             }
@@ -76,8 +76,8 @@ public class RedactionTelemetryTests
             Assert.NotEmpty(scans);
             Assert.All(scans, a =>
             {
-                Assert.Equal("True", a.GetTagItem("sentinel.is_clean")?.ToString());
-                Assert.Equal("0", a.GetTagItem("sentinel.threat_count")?.ToString());
+                Assert.Equal("True", a.GetTagItem("ai.sentinel.is_clean")?.ToString());
+                Assert.Equal("0", a.GetTagItem("ai.sentinel.threat_count")?.ToString());
             });
         }
     }

@@ -16,8 +16,8 @@ public interface IAuditStore
     /// same hashes and can verify the chain themselves.
     /// </remarks>
     [Trace("audit.append")]
-    [Count("audit.entries")]
-    [Histogram("audit.append.ms")]
+    [Count("ai.sentinel.audit.entries")]
+    [Histogram("ai.sentinel.audit.append.duration", Unit = "s")]
     ValueTask<AuditEntry> AppendAsync(AuditEntry entry, CancellationToken ct);
     IAsyncEnumerable<AuditEntry> QueryAsync(AuditQuery query, CancellationToken ct);
 }

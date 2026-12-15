@@ -1174,11 +1174,20 @@ builder.Services.AddOpenTelemetry()
 
 | Metric | Type | Description |
 |---|---|---|
-| `sentinel.scans` | Counter | Total pipeline scans executed |
-| `sentinel.scan.ms` | Histogram | Pipeline scan duration in milliseconds |
-| `sentinel.threats` | Counter | Threats detected (tagged by `severity` and `detector`) |
-| `sentinel.alerts.suppressed` | Counter | Alerts suppressed by the deduplication window (tagged by `detector`) |
-| `sentinel.rate_limit.exceeded` | Counter | Calls rejected by the per-session rate limiter (tagged by `session`) |
+| `ai.sentinel.scans` | Counter | Total pipeline scans executed |
+| `ai.sentinel.scan.duration` | Histogram | Pipeline scan duration in seconds |
+| `ai.sentinel.threats` | Counter | Threats detected (tagged by `severity` and `detector`) |
+| `ai.sentinel.reviews` | Counter | Second-stage review candidates (tagged by `outcome` and `detector`) |
+| `ai.sentinel.alerts.suppressed` | Counter | Alerts suppressed by the deduplication window (tagged by `detector`) |
+| `ai.sentinel.alert.sends` | Counter | Alerts sent |
+| `ai.sentinel.rate_limit.exceeded` | Counter | Calls rejected by the per-session rate limiter (tagged by `session`) |
+| `ai.sentinel.audit.entries` | Counter | Audit entries appended to the in-memory store |
+| `ai.sentinel.audit.append.duration` | Histogram | Audit append duration in seconds |
+
+**Old names.** Until the next major release each metric is also recorded under its old name: `sentinel.scans`,
+`sentinel.scan.ms` (milliseconds), `sentinel.threats`, `sentinel.reviews`, `sentinel.alerts.suppressed`, `alert.sends`,
+`sentinel.rate_limit.exceeded`, `audit.entries` and `audit.append.ms` (milliseconds). Move dashboards and alerts to the
+`ai.sentinel.` names before then.
 
 **Traces**
 
@@ -1186,10 +1195,13 @@ Each `GetResponseAsync` / `GetStreamingResponseAsync` call produces a `sentinel.
 
 | Attribute | Description |
 |---|---|
-| `sentinel.severity` | Max severity found in this scan |
-| `sentinel.is_clean` | `true` when no threats were detected |
-| `sentinel.threat_count` | Number of distinct detector hits |
-| `sentinel.top_detector` | ID of the highest-severity detector that fired |
+| `ai.sentinel.severity` | Max severity found in this scan |
+| `ai.sentinel.is_clean` | `true` when no threats were detected |
+| `ai.sentinel.threat_count` | Number of distinct detector hits |
+| `ai.sentinel.top_detector` | ID of the highest-severity detector that fired |
+
+Until the next major release the span also carries each attribute under its old `sentinel.` name, such as
+`sentinel.severity`.
 
 All metrics and spans are zero-cost when no listener is registered — there is no overhead when OTel is not configured.
 
