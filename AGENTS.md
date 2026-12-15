@@ -4,7 +4,9 @@ AI.Sentinel is security monitoring middleware for `IChatClient` (Microsoft.Exten
 prompts and responses with detectors, applies an intervention action, and writes an audit trail. It
 ships as NuGet libraries (`AI.Sentinel` core plus AspNetCore dashboard, Sqlite, Approvals, OpenTelemetry,
 AzureSentinel and Detectors.Sdk) and as three Native AOT tools: `sentinel-hook` (Claude Code),
-`sentinel-copilot-hook` and `sentinel-mcp`. The `sentinel` CLI is a managed tool.
+`sentinel-copilot-hook` and `sentinel-mcp`. The `sentinel` CLI is a framework-dependent `dotnet tool`.
+Every library sets `IsAotCompatible` except AzureSentinel; the exceptions and the CLI's reason are in
+[ADR-272](docs/adr/0272-ai-sentinel-native-aot-scope.md). A new library must build with `IsAotCompatible`.
 
 ## Product-line standards
 

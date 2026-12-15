@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <IsAotCompatible>true</IsAotCompatible>
     <PackageId>AI.Sentinel.Policy.Rego</PackageId>
     <Description>The local Rego policy engine of the AI.Sentinel hook CLIs: compiles a policy folder with the OPA compiler and evaluates it in Wasmtime. Carries the Wasmtime and OPA interop native libraries, so only the hook CLIs reference it.</Description>
     <Version>0.1.0</Version>

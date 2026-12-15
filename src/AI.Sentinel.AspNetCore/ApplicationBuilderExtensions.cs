@@ -8,7 +8,9 @@ namespace AI.Sentinel.AspNetCore;
 public static class ApplicationBuilderExtensions
 {
     // The dashboard's routes under its prefix, mapped from this one table so the prefix check of #773 compares the routes it maps.
-    private static readonly (string Method, string Template, Delegate Handler)[] DashboardRoutes =
+    // RequestDelegate, not Delegate: MapMethods then binds nothing at run time, so the dashboard needs no
+    // reflection-based endpoint generation under trimming or Native AOT.
+    private static readonly (string Method, string Template, RequestDelegate Handler)[] DashboardRoutes =
     [
         (HttpMethods.Get, "/", DashboardHandlers.IndexAsync),
         (HttpMethods.Get, "/api/stats", DashboardHandlers.StatsAsync),
