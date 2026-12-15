@@ -372,12 +372,30 @@ internal sealed class AuthorizationChatClient : IChatClient
 
     public void Dispose() => inner.Dispose();
 
-    // Through Microsoft.Extensions.AI's own options, as it serializes FunctionCallContent.Arguments:
-    // its source-generated contracts cover the dictionary and JsonElement values, and any other
-    // value type resolves through the same options the chat client already uses.
+    // Policies read Args by the CLR names they always saw, so the JSON keeps the shape the default
+    // serializer gave it before: CLR property names, null members written, enums as numbers.
+    // Microsoft.Extensions.AI's options supply the type info (source-generated for the dictionary,
+    // JsonElement and primitives, so no reflection is needed for those); only its Web-style naming,
+    // null skipping and string-enum converter are undone. JsonElement values are written as they are.
     private static JsonElement SerializeArgumentsForAuthorization(IDictionary<string, object?>? arguments)
         => JsonSerializer.SerializeToElement(arguments, ArgumentsTypeInfo);
 
     private static readonly JsonTypeInfo<IDictionary<string, object?>?> ArgumentsTypeInfo =
-        (JsonTypeInfo<IDictionary<string, object?>?>)AIJsonUtilities.DefaultOptions.GetTypeInfo(typeof(IDictionary<string, object?>));
+        (JsonTypeInfo<IDictionary<string, object?>?>)CreateArgumentOptions().GetTypeInfo(typeof(IDictionary<string, object?>));
+
+    internal static JsonSerializerOptions CreateArgumentOptions()
+    {
+        var options = new JsonSerializerOptions(AIJsonUtilities.DefaultOptions)
+        {
+            PropertyNamingPolicy = null,
+            DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.Never,
+        };
+        for (var i = options.Converters.Count - 1; i >= 0; i--)
+        {
+            if (options.Converters[i] is System.Text.Json.Serialization.JsonStringEnumConverter)
+                options.Converters.RemoveAt(i);
+        }
+        options.MakeReadOnly();
+        return options;
+    }
 }

@@ -30,7 +30,8 @@ public sealed class PolicyNameGenerator : IIncrementalGenerator
         var sourcePolicies = context.SyntaxProvider
             .ForAttributeWithMetadataName(
                 PolicyAttributeName,
-                predicate: static (node, _) => node is ClassDeclarationSyntax,
+                // Record classes too; ToEntry's TypeKind.Class check keeps record structs out.
+                predicate: static (node, _) => node is ClassDeclarationSyntax or RecordDeclarationSyntax,
                 transform: static (ctx, _) => ctx.TargetSymbol is INamedTypeSymbol type ? ToEntry(type, requirePublic: false) : null)
             .Where(static x => x is not null)
             .Select(static (x, _) => x!)
@@ -57,7 +58,7 @@ public sealed class PolicyNameGenerator : IIncrementalGenerator
 
     private static PolicyEntry? ToEntry(INamedTypeSymbol type, bool requirePublic)
     {
-        if (type.IsAbstract || type.IsGenericType || type.TypeKind != TypeKind.Class) return null;
+        if (type.IsAbstract || type.TypeKind != TypeKind.Class) return null;
         if (!IsNameable(type, requirePublic)) return null;
         if (!type.AllInterfaces.Any(static i => string.Equals(i.ToDisplayString(), PolicyInterfaceName, System.StringComparison.Ordinal))) return null;
 
@@ -65,22 +66,42 @@ public sealed class PolicyNameGenerator : IIncrementalGenerator
         {
             if (!string.Equals(attribute.AttributeClass?.ToDisplayString(), PolicyAttributeName, System.StringComparison.Ordinal)) continue;
             if (attribute.ConstructorArguments.Length != 1 || attribute.ConstructorArguments[0].Value is not string name) return null;
-            return new PolicyEntry(type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat), name);
+            return new PolicyEntry(TypeOfName(type), name);
         }
         return null;
     }
 
     // The emitted typeof must compile: the type and every type containing it must be visible to
-    // this assembly. A referenced type has to be public, a source type at least internal.
+    // this assembly. A referenced type has to be public, a source type at least internal, and a
+    // file-local type cannot be named from the generated file at all.
     private static bool IsNameable(INamedTypeSymbol type, bool requirePublic)
     {
         for (INamedTypeSymbol? t = type; t is not null; t = t.ContainingType)
         {
+            if (t.IsFileLocal) return false;
             var ok = t.DeclaredAccessibility == Accessibility.Public
                 || (!requirePublic && t.DeclaredAccessibility is Accessibility.Internal or Accessibility.ProtectedOrInternal);
             if (!ok) return false;
         }
         return true;
+    }
+
+    // The name inside typeof: fully qualified, and unbound (`Policy<>`, `Outer<,>.Policy`) when the
+    // type or a type containing it is generic. DI registers a closed type such as Policy<int>;
+    // SentinelPolicyNames looks that up through its generic type definition.
+    private static string TypeOfName(INamedTypeSymbol type)
+    {
+        if (!type.IsGenericType)
+            return type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+
+        var parts = new List<string>();
+        for (INamedTypeSymbol? t = type; t is not null; t = t.ContainingType)
+        {
+            parts.Add(t.Arity == 0 ? t.Name : t.Name + "<" + new string(',', t.Arity - 1) + ">");
+        }
+        parts.Reverse();
+        var ns = type.ContainingNamespace is { IsGlobalNamespace: false } n ? n.ToDisplayString() + "." : string.Empty;
+        return "global::" + ns + string.Join(".", parts);
     }
 
     private static ImmutableArray<PolicyEntry> FindInReferences(Compilation compilation, CancellationToken ct)

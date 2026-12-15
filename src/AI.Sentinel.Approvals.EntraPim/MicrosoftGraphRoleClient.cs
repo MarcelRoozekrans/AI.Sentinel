@@ -298,9 +298,8 @@ internal sealed class MicrosoftGraphRoleClient : IGraphRoleClient
     /// <see cref="EntraPimApprovalStore"/> classifies it via <c>ClassifyGraphError</c>.
     /// </summary>
     /// <remarks>
-    /// Untested at unit level — covered by future integration tests against real Graph.
-    /// The reflective <c>ODataError</c> property reads avoid a hard reference to the
-    /// generated SDK error namespace.
+    /// The loop itself is untested at unit level; <see cref="IsTransient"/> and
+    /// <see cref="TryParseRetryAfter"/>, which decide whether and how long to wait, are unit-tested.
     /// </remarks>
     private static async Task<T> WithGraphRetryAsync<T>(Func<Task<T>> operation, CancellationToken ct)
     {
@@ -321,7 +320,7 @@ internal sealed class MicrosoftGraphRoleClient : IGraphRoleClient
         }
     }
 
-    private static bool IsTransient(Exception ex, int attempt, out TimeSpan delay)
+    internal static bool IsTransient(Exception ex, int attempt, out TimeSpan delay)
     {
         delay = TimeSpan.FromSeconds(1);
         if (ex is HttpRequestException)

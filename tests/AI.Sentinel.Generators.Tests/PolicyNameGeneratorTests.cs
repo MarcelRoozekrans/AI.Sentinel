@@ -124,4 +124,82 @@ public class PolicyNameGeneratorTests
 
         Assert.Empty(output);
     }
+
+    private const string Usings = """
+        using System.Threading;
+        using System.Threading.Tasks;
+        using ZeroAlloc.Authorization;
+        using ZeroAlloc.Results;
+        namespace App;
+        """;
+
+    private const string Body = """
+        {
+            public ValueTask<UnitResult<AuthorizationFailure>> EvaluateAsync(ISecurityContext ctx, CancellationToken ct = default)
+                => new(UnitResult<AuthorizationFailure>.Success());
+        }
+        """;
+
+    private static void AssertCompiles(Compilation compilation)
+        => Assert.DoesNotContain(compilation.GetDiagnostics(TestContext.Current.CancellationToken), d => d.Severity == DiagnosticSeverity.Error);
+
+    [Fact]
+    public void RecordClassPolicy_IsRegistered()
+    {
+        var (output, compilation) = Run(Usings + "\n[Policy(\"rec\")]\ninternal sealed record RecordPolicy : IAuthorizationPolicy\n" + Body, []);
+
+        Assert.Contains("Register(typeof(global::App.RecordPolicy), \"rec\");", output, StringComparison.Ordinal);
+        AssertCompiles(compilation);
+    }
+
+    [Fact]
+    public void RecordStructPolicy_IsSkipped()
+    {
+        var (output, _) = Run(Usings + "\n[Policy(\"rs\")]\ninternal record struct StructPolicy : IAuthorizationPolicy\n" + Body, []);
+
+        Assert.DoesNotContain("StructPolicy", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void GenericPolicy_IsRegisteredByItsDefinition()
+    {
+        var source = Usings
+            + "\n[Policy(\"one\")]\ninternal sealed class TenantPolicy<T> : IAuthorizationPolicy\n" + Body
+            + "\n[Policy(\"two\")]\ninternal sealed class PairPolicy<TA, TB> : IAuthorizationPolicy\n" + Body
+            + "\ninternal static class Outer<T>\n{\n[Policy(\"nested\")]\ninternal sealed class InnerPolicy : IAuthorizationPolicy\n" + Body + "\n}";
+
+        var (output, compilation) = Run(source, []);
+
+        Assert.Contains("Register(typeof(global::App.TenantPolicy<>), \"one\");", output, StringComparison.Ordinal);
+        Assert.Contains("Register(typeof(global::App.PairPolicy<,>), \"two\");", output, StringComparison.Ordinal);
+        Assert.Contains("Register(typeof(global::App.Outer<>.InnerPolicy), \"nested\");", output, StringComparison.Ordinal);
+        AssertCompiles(compilation);
+    }
+
+    [Fact]
+    public void GenericPolicyInTheGlobalNamespace_IsRegistered()
+    {
+        var source = Usings.Replace("namespace App;", string.Empty, StringComparison.Ordinal)
+            + "\n[Policy(\"global\")]\ninternal sealed class GlobalPolicy<T> : IAuthorizationPolicy\n" + Body;
+
+        var (output, compilation) = Run(source, []);
+
+        Assert.Contains("Register(typeof(global::GlobalPolicy<>), \"global\");", output, StringComparison.Ordinal);
+        AssertCompiles(compilation);
+    }
+
+    [Fact]
+    public void FileLocalPolicy_AndPoliciesNestedInOne_AreSkipped()
+    {
+        var source = Usings
+            + "\n[Policy(\"file\")]\nfile sealed class FilePolicy : IAuthorizationPolicy\n" + Body
+            + "\nfile static class FileOuter\n{\n[Policy(\"inner\")]\ninternal sealed class InnerFilePolicy : IAuthorizationPolicy\n" + Body + "\n}"
+            + "\n[Policy(\"kept\")]\ninternal sealed class KeptPolicy : IAuthorizationPolicy\n" + Body;
+
+        var (output, compilation) = Run(source, []);
+
+        Assert.DoesNotContain("FilePolicy", output, StringComparison.Ordinal);
+        Assert.Contains("Register(typeof(global::App.KeptPolicy), \"kept\");", output, StringComparison.Ordinal);
+        AssertCompiles(compilation);
+    }
 }

@@ -25,6 +25,9 @@ public static class SentinelPolicyNames
         Names.TryAdd(policyType, name);
     }
 
+    // A generic policy is registered by its definition (typeof(Policy<>)); DI holds a closed type
+    // such as Policy<int>, so a miss on a constructed generic retries with its definition.
     internal static bool TryGetName(Type policyType, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out string? name)
-        => Names.TryGetValue(policyType, out name);
+        => Names.TryGetValue(policyType, out name)
+            || (policyType.IsConstructedGenericType && Names.TryGetValue(policyType.GetGenericTypeDefinition(), out name));
 }
