@@ -15,7 +15,10 @@ namespace AI.Sentinel.Tests.Telemetry;
 /// <summary>
 /// Every metric and scan-span tag is recorded under its <c>ai.sentinel.</c> name, with durations in seconds, and under
 /// its old name until the next major release (#811, the Renames section of the product-line telemetry conventions).
+/// The listeners see the process-wide <c>ai.sentinel</c> meter, so the exact-count checks run in the NonParallel
+/// collection, never beside other tests that scan or append.
 /// </summary>
+[Collection("NonParallel")]
 public class TelemetryNameTests
 {
     [Fact]
