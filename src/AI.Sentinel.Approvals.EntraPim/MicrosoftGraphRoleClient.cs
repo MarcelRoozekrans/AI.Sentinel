@@ -1,6 +1,6 @@
-using System.Collections;
 using Microsoft.Graph;
 using Microsoft.Graph.Models;
+using Microsoft.Graph.Models.ODataErrors;
 
 namespace AI.Sentinel.Approvals.EntraPim;
 
@@ -22,16 +22,6 @@ namespace AI.Sentinel.Approvals.EntraPim;
 // builds remain clean for consumers that don't enable AOT.
 internal sealed class MicrosoftGraphRoleClient : IGraphRoleClient
 {
-    // Shared justification for IL2075 suppressions on reflective ODataError accessors below.
-    // Reflection avoids a hard type reference so AI.Sentinel stays decoupled from Graph SDK
-    // internals; ODataError properties (ResponseStatusCode, ResponseHeaders) are stable
-    // members preserved by the SDK's own trim attributes; AOT-published CLIs that don't use
-    // entra-pim never invoke these paths.
-    private const string OdataReflectionJustification =
-        "ODataError properties (ResponseStatusCode, ResponseHeaders) are stable Microsoft.Graph.Models.ODataErrors " +
-        "members preserved by the SDK's own trim attributes. Reflection avoids a hard type reference so AI.Sentinel " +
-        "stays decoupled from Graph SDK internals. AOT-published CLIs that don't use entra-pim never invoke this path.";
-
     // Upper bound on pages read by the pending-request lookup.
     private const int MaxPendingLookupPages = 20;
 
@@ -308,9 +298,8 @@ internal sealed class MicrosoftGraphRoleClient : IGraphRoleClient
     /// <see cref="EntraPimApprovalStore"/> classifies it via <c>ClassifyGraphError</c>.
     /// </summary>
     /// <remarks>
-    /// Untested at unit level — covered by future integration tests against real Graph.
-    /// The reflective <c>ODataError</c> property reads avoid a hard reference to the
-    /// generated SDK error namespace.
+    /// The loop itself is untested at unit level; <see cref="IsTransient"/> and
+    /// <see cref="TryParseRetryAfter"/>, which decide whether and how long to wait, are unit-tested.
     /// </remarks>
     private static async Task<T> WithGraphRetryAsync<T>(Func<Task<T>> operation, CancellationToken ct)
     {
@@ -331,9 +320,7 @@ internal sealed class MicrosoftGraphRoleClient : IGraphRoleClient
         }
     }
 
-    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2075",
-        Justification = OdataReflectionJustification)]
-    private static bool IsTransient(Exception ex, int attempt, out TimeSpan delay)
+    internal static bool IsTransient(Exception ex, int attempt, out TimeSpan delay)
     {
         delay = TimeSpan.FromSeconds(1);
         if (ex is HttpRequestException)
@@ -342,58 +329,36 @@ internal sealed class MicrosoftGraphRoleClient : IGraphRoleClient
             return true;
         }
 
-        // ODataError lives in Microsoft.Graph.Models.ODataErrors. Reflective lookup avoids
-        // pinning to the generated namespace and matches the approach used in
-        // EntraPimApprovalStore.ClassifyGraphError.
-        if (string.Equals(
-            ex.GetType().FullName,
-            "Microsoft.Graph.Models.ODataErrors.ODataError",
-            StringComparison.Ordinal))
+        if (ex is ODataError { ResponseStatusCode: 429 or 503 or 504 } odata)
         {
-            var statusProp = ex.GetType().GetProperty("ResponseStatusCode");
-            var status = statusProp?.GetValue(ex) as int?;
-            if (status is 429 or 503 or 504)
-            {
-                delay = TryParseRetryAfter(ex) ?? TimeSpan.FromSeconds(1 << Math.Min(attempt, 4));
-                return true;
-            }
+            delay = TryParseRetryAfter(odata.ResponseHeaders) ?? TimeSpan.FromSeconds(1 << Math.Min(attempt, 4));
+            return true;
         }
         return false;
     }
 
-    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2075",
-        Justification = OdataReflectionJustification)]
-    private static TimeSpan? TryParseRetryAfter(Exception ex)
+    // Retry-After as delta-seconds or an HTTP date. Graph reports it in the ODataError's
+    // ResponseHeaders; a missing or unparseable value falls back to the fixed delay.
+    internal static TimeSpan? TryParseRetryAfter(IDictionary<string, IEnumerable<string>>? headers)
     {
-        // Best-effort header read. Microsoft.Graph 5.x ODataError exposes ResponseHeaders
-        // as IDictionary<string, IEnumerable<string>>; reflectively probe to avoid a hard dep.
-        try
+        if (headers is null)
+            return null;
+        foreach (var (name, values) in headers)
         {
-            var headers = ex.GetType().GetProperty("ResponseHeaders")?.GetValue(ex) as IDictionary;
-            if (headers is null)
-                return null;
-            if (headers["Retry-After"] is IEnumerable values)
+            if (!string.Equals(name, "Retry-After", StringComparison.OrdinalIgnoreCase))
+                continue;
+            foreach (var s in values)
             {
-                foreach (var v in values)
+                if (string.IsNullOrEmpty(s)) continue;
+                if (int.TryParse(s, System.Globalization.CultureInfo.InvariantCulture, out var seconds))
+                    return TimeSpan.FromSeconds(seconds);
+                if (DateTimeOffset.TryParse(s, System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.AssumeUniversal, out var dt))
                 {
-                    var s = v?.ToString();
-                    if (string.IsNullOrEmpty(s)) continue;
-                    if (int.TryParse(s, System.Globalization.CultureInfo.InvariantCulture, out var seconds))
-                        return TimeSpan.FromSeconds(seconds);
-                    if (DateTimeOffset.TryParse(s, System.Globalization.CultureInfo.InvariantCulture,
-                        System.Globalization.DateTimeStyles.AssumeUniversal, out var dt))
-                    {
-                        var until = dt - DateTimeOffset.UtcNow;
-                        return until > TimeSpan.Zero ? until : TimeSpan.FromSeconds(1);
-                    }
+                    var until = dt - DateTimeOffset.UtcNow;
+                    return until > TimeSpan.Zero ? until : TimeSpan.FromSeconds(1);
                 }
             }
-        }
-        catch (Exception probeEx) when (probeEx is not OperationCanceledException)
-        {
-            // Best-effort header read — any reflection / parse failure falls back to the
-            // fixed-delay path. Discard the exception explicitly so the linter sees it.
-            _ = probeEx;
         }
         return null;
     }

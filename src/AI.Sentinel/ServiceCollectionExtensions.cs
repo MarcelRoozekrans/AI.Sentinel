@@ -322,12 +322,12 @@ public static class ServiceCollectionExtensions
         var hasSecurityContext = services.Any(d => d.ServiceType == typeof(ISecurityContext));
 
         var policyByName = new Dictionary<string, IAuthorizationPolicy>(StringComparer.Ordinal);
+        // The generated module initializer of each assembly registered its [Policy] types' names,
+        // so no attribute is read here. A policy without [Policy] has no name and is skipped.
         foreach (var p in sp.GetServices<IAuthorizationPolicy>())
         {
-            var attrs = p.GetType().GetCustomAttributes(typeof(PolicyAttribute), inherit: false);
-            if (attrs.Length == 0) continue;
-            var attr = (PolicyAttribute)attrs[0];
-            policyByName[attr.Name] = p;
+            if (SentinelPolicyNames.TryGetName(p.GetType(), out var name))
+                policyByName[name] = p;
         }
 
         var bindings = opts.GetAuthorizationBindings();

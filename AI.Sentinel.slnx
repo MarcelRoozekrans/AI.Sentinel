@@ -2,6 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/AI.Sentinel.AspNetCore/AI.Sentinel.AspNetCore.csproj" />
     <Project Path="src/AI.Sentinel/AI.Sentinel.csproj" />
+    <Project Path="src/AI.Sentinel.Generators/AI.Sentinel.Generators.csproj" />
     <Project Path="src/AI.Sentinel.Cli/AI.Sentinel.Cli.csproj" />
     <Project Path="src/AI.Sentinel.ClaudeCode/AI.Sentinel.ClaudeCode.csproj" />
     <Project Path="src/AI.Sentinel.ClaudeCode.Cli/AI.Sentinel.ClaudeCode.Cli.csproj" />
@@ -27,6 +28,7 @@
     <Project Path="tests/AI.Sentinel.AzureSentinel.Tests/AI.Sentinel.AzureSentinel.Tests.csproj" />
     <Project Path="tests/AI.Sentinel.OpenTelemetry.Tests/AI.Sentinel.OpenTelemetry.Tests.csproj" />
     <Project Path="tests/AI.Sentinel.Detectors.Sdk.Tests/AI.Sentinel.Detectors.Sdk.Tests.csproj" />
+    <Project Path="tests/AI.Sentinel.Generators.Tests/AI.Sentinel.Generators.Tests.csproj" />
     <Project Path="tests/AI.Sentinel.Aot.Probe/AI.Sentinel.Aot.Probe.csproj" />
   </Folder>
 </Solution>

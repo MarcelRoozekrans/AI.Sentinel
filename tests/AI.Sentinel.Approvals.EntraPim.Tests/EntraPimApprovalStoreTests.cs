@@ -238,6 +238,23 @@ public class EntraPimApprovalStoreTests
         Assert.Empty(fake.CreateCalls);
     }
 
+    [Theory]
+    [InlineData(403, "access denied")]
+    [InlineData(429, "rate-limited")]
+    [InlineData(500, "Graph error")]
+    public async Task EnsureRequest_ODataError_MapsByItsStatusCode(int status, string expected)
+    {
+        var fake = MakeFake();
+        fake.Eligible.Add((AlicePrincipalId, DbAdminRoleId));
+        fake.PendingLookupError = new Microsoft.Graph.Models.ODataErrors.ODataError { ResponseStatusCode = status };
+        var store = new EntraPimApprovalStore(fake, MakeOptions());
+
+        var state = await store.EnsureRequestAsync(MakeCaller(), MakeSpec(), MakeCtx(), TestContext.Current.CancellationToken);
+
+        var denied = Assert.IsType<ApprovalState.Denied>(state);
+        Assert.Contains(expected, denied.Reason, StringComparison.OrdinalIgnoreCase);
+    }
+
     [Fact]
     public async Task EnsureRequest_ActiveGrant_SkipsPendingLookup()
     {
