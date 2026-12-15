@@ -331,7 +331,7 @@ call across all four surfaces. Decision model is binary `Allow | Deny`. Same pol
 abstraction (`IAuthorizationPolicy`) as planned `ZeroAlloc.Mediator.Authorization`.
 
 ```csharp
-[AuthorizationPolicy("admin-only")]
+[Policy("admin-only")]
 public sealed class AdminOnlyPolicy : IAuthorizationPolicy
 {
     public bool IsAuthorized(ISecurityContext ctx) => ctx.Roles.Contains("admin");
@@ -351,6 +351,8 @@ builder.Services.AddChatClient(pipeline =>
             .UseToolCallAuthorization()
             .Use(new OpenAIChatClient(...)));
 ```
+
+The guard finds a registered policy by the name in its `[Policy]` attribute. AI.Sentinel's source generator records those names at build time, so nothing reads attributes at run time. It sees policies declared in your project, which must be at least `internal` (a `private` nested class is skipped), and `public` policies in referenced libraries.
 
 Tool calls the *model* asks for are authorized before the tool runs, in either order of
 `UseToolCallAuthorization()` and `UseFunctionInvocation()`, and for tools in `ChatOptions.Tools` and in

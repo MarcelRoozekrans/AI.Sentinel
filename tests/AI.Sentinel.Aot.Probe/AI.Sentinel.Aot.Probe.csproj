@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- Native AOT probe for DetectorRegistrationTrimTests. Not a test project: the test publishes
-       it and reads the ILC warnings. It roots AddAISentinel and AddDetector<T> only. -->
+       it and reads the ILC warnings. It roots AddAISentinel, AddDetector<T> and UseToolCallAuthorization. -->
   <PropertyGroup>
     <!-- Clears the net10.0;net11.0 list from Directory.Build.props: publish needs one framework. -->
     <TargetFrameworks></TargetFrameworks>
@@ -15,6 +15,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\AI.Sentinel\AI.Sentinel.csproj" />
+    <ProjectReference Include="..\..\src\AI.Sentinel.Generators\AI.Sentinel.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="11.0.1" />
   </ItemGroup>
 </Project>

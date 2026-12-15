@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using AI.Sentinel.Authorization;
+using Microsoft.Graph.Models.ODataErrors;
 using ZeroAlloc.Authorization;
 
 namespace AI.Sentinel.Approvals.EntraPim;
@@ -324,16 +325,11 @@ public sealed class EntraPimApprovalStore : IApprovalStore, IRoleActivationAppro
 
     private ApprovalState ClassifyGraphError(Exception ex, string contextLabel)
     {
-        // Microsoft.Graph throws ODataError (Microsoft.Graph.Models.ODataErrors.ODataError)
-        // with ResponseStatusCode populated. We use reflection rather than a hard reference
-        // to avoid pulling additional Graph types into our public surface. Falls back to
+        // Microsoft.Graph throws ODataError with ResponseStatusCode populated. Falls back to
         // HttpRequestException's StatusCode when the SDK throws at the transport layer.
         var statusCode = ex switch
         {
-            _ when string.Equals(
-                ex.GetType().FullName,
-                "Microsoft.Graph.Models.ODataErrors.ODataError",
-                StringComparison.Ordinal) => GetResponseStatusCode(ex),
+            ODataError odata => odata.ResponseStatusCode,
             HttpRequestException hre => (int?)hre.StatusCode,
             _ => null,
         };
@@ -352,19 +348,6 @@ public sealed class EntraPimApprovalStore : IApprovalStore, IRoleActivationAppro
                 $"Graph error at {contextLabel}: {ex.GetType().Name}: {Truncate(ex.Message ?? string.Empty, 200)}",
                 now),
         };
-    }
-
-    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2075",
-        Justification =
-        "ODataError.ResponseStatusCode is a stable Microsoft.Graph.Models.ODataErrors property " +
-        "preserved by the SDK's own trim attributes. Reflection avoids a hard type reference so " +
-        "AI.Sentinel stays decoupled from Graph SDK internals. AOT-published CLIs that don't use " +
-        "entra-pim never invoke this path.")]
-    private static int? GetResponseStatusCode(Exception ex)
-    {
-        // ODataError exposes ResponseStatusCode as int. Reflection avoids a hard ref.
-        var prop = ex.GetType().GetProperty("ResponseStatusCode");
-        return prop?.GetValue(ex) is int code ? code : null;
     }
 
     private static string Truncate(string s, int max) =>
