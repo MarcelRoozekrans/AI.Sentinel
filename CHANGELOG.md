@@ -9,6 +9,15 @@ Subsequent entries are generated automatically by
 [release-please](https://github.com/googleapis/release-please) from
 [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [7.3.5](https://github.com/MarcelRoozekrans/AI.Sentinel/compare/v7.3.4...v7.3.5) (2026-12-18)
+
+
+### Bug Fixes
+
+* **deps:** split Microsoft.Extensions.AI per target framework ([9daf295](https://github.com/MarcelRoozekrans/AI.Sentinel/commit/9daf2951c6839c94a9ff6fdfca637078eb93ee82))
+* mark the libraries Native AOT compatible and record the exceptions ([8411228](https://github.com/MarcelRoozekrans/AI.Sentinel/commit/8411228917ea451a2c91f75ed1ccc9a55dd332ec)), refs [#809](https://github.com/MarcelRoozekrans/AI.Sentinel/issues/809)
+* remove runtime reflection from policy lookup, argument serialization and Graph errors ([50e36d4](https://github.com/MarcelRoozekrans/AI.Sentinel/commit/50e36d40443ecabdb12a8a35bba4a93db911cd8a))
+
 ## [7.3.4](https://github.com/MarcelRoozekrans/AI.Sentinel/compare/v7.3.3...v7.3.4) (2026-12-12)
 
 
