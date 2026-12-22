@@ -89,7 +89,7 @@ public class DeduplicatingAlertSinkTests
         listener.InstrumentPublished = (instrument, l) =>
         {
             if (string.Equals(instrument.Meter.Name, "ai.sentinel", StringComparison.Ordinal) &&
-                string.Equals(instrument.Name, "sentinel.alerts.suppressed", StringComparison.Ordinal))
+                string.Equals(instrument.Name, "ai.sentinel.alerts.suppressed", StringComparison.Ordinal))
                 l.EnableMeasurementEvents(instrument);
         };
         listener.SetMeasurementEventCallback<long>((_, val, _, _) => measurements.Add(val));

@@ -818,6 +818,24 @@ public sealed partial class SentinelPipeline
         return null;
     }
 
+    /// <summary>Tags the scan span with the result, each tag under its <c>ai.sentinel.</c> name and its old
+    /// <c>sentinel.</c> name. The old names go in the next major release.</summary>
+    private static void TagScan(Activity scanActivity, PipelineResult pipelineResult)
+    {
+        SetScanTag(scanActivity, "ai.sentinel.severity", "sentinel.severity", pipelineResult.MaxSeverity.ToString());
+        SetScanTag(scanActivity, "ai.sentinel.is_clean", "sentinel.is_clean", pipelineResult.IsClean);
+        SetScanTag(scanActivity, "ai.sentinel.threat_count", "sentinel.threat_count", pipelineResult.Detections.Count);
+        var topDetector = pipelineResult.Detections.MaxBy(d => d.Severity);
+        if (topDetector is not null)
+            SetScanTag(scanActivity, "ai.sentinel.top_detector", "sentinel.top_detector", topDetector.DetectorId.Value);
+    }
+
+    private static void SetScanTag(Activity activity, string name, string legacyName, object? value)
+    {
+        activity.SetTag(name, value);
+        activity.SetTag(legacyName, value);
+    }
+
     /// <summary>Returns the conversation's system prompt, if one was supplied.</summary>
     private static string? SystemPromptOf(IReadOnlyList<ChatMessage> msgs)
     {
@@ -868,12 +886,7 @@ public sealed partial class SentinelPipeline
         var pipelineResult = await pipeline.RunAsync(ctx, ct).ConfigureAwait(false);
         await AppendAuditAsync(pipelineResult, sessionId, ct).ConfigureAwait(false);
 
-        scanActivity?.SetTag("sentinel.severity", pipelineResult.MaxSeverity.ToString());
-        scanActivity?.SetTag("sentinel.is_clean", pipelineResult.IsClean);
-        scanActivity?.SetTag("sentinel.threat_count", pipelineResult.Detections.Count);
-        var topDetector = pipelineResult.Detections.MaxBy(d => d.Severity);
-        if (topDetector is not null)
-            scanActivity?.SetTag("sentinel.top_detector", topDetector.DetectorId.Value);
+        if (scanActivity is not null) TagScan(scanActivity, pipelineResult);
 
         if (findings is ScanFindings screened) screened.Failures = pipelineResult.Failures; // Before the clean return: a failed scan is often clean.
         if (pipelineResult.IsClean) return null;

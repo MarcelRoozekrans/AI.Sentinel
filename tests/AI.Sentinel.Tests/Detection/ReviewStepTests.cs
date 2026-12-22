@@ -990,7 +990,7 @@ public class ReviewStepTests
         }
     }
 
-    /// <summary>Collects <c>sentinel.reviews</c> measurements. Tests filter by a detector-ID prefix of their own,
+    /// <summary>Collects <c>ai.sentinel.reviews</c> measurements. Tests filter by a detector-ID prefix of their own,
     /// because other test classes run in parallel and may record reviews too.</summary>
     private sealed class ReviewMetrics : IDisposable
     {
@@ -1002,7 +1002,7 @@ public class ReviewStepTests
             _listener.InstrumentPublished = (instrument, l) =>
             {
                 if (string.Equals(instrument.Meter.Name, "ai.sentinel", StringComparison.Ordinal) &&
-                    string.Equals(instrument.Name, "sentinel.reviews", StringComparison.Ordinal))
+                    string.Equals(instrument.Name, "ai.sentinel.reviews", StringComparison.Ordinal))
                     l.EnableMeasurementEvents(instrument);
             };
             _listener.SetMeasurementEventCallback<long>((_, value, tags, _) =>

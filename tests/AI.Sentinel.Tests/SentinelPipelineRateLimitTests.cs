@@ -171,7 +171,7 @@ public class SentinelPipelineRateLimitTests
         meterListener.InstrumentPublished = (instrument, l) =>
         {
             if (string.Equals(instrument.Meter.Name, "ai.sentinel", StringComparison.Ordinal) &&
-                string.Equals(instrument.Name, "sentinel.rate_limit.exceeded", StringComparison.Ordinal))
+                string.Equals(instrument.Name, "ai.sentinel.rate_limit.exceeded", StringComparison.Ordinal))
                 l.EnableMeasurementEvents(instrument);
         };
         meterListener.SetMeasurementEventCallback<long>((instrument, measurement, tags, state) =>
@@ -187,7 +187,7 @@ public class SentinelPipelineRateLimitTests
         _ = await sentinel.GetResponseResultAsync([new ChatMessage(ChatRole.User, "hi")], null, TestContext.Current.CancellationToken);
 
         Assert.Contains(measurements, m =>
-            string.Equals(m.Name, "sentinel.rate_limit.exceeded", StringComparison.Ordinal) &&
+            string.Equals(m.Name, "ai.sentinel.rate_limit.exceeded", StringComparison.Ordinal) &&
             string.Equals(m.Session, "__global__", StringComparison.Ordinal));
     }
 

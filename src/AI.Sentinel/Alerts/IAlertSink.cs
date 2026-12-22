@@ -11,6 +11,6 @@ public interface IAlertSink
     /// <param name="error">The sentinel error that triggered the alert.</param>
     /// <param name="ct">Cancellation token for the send operation.</param>
     [Trace("alert.send")]
-    [Count("alert.sends")]
+    [Count("ai.sentinel.alert.sends")]
     ValueTask SendAsync(SentinelError error, CancellationToken ct);
 }

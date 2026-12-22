@@ -8,8 +8,8 @@ namespace AI.Sentinel.Detection;
 public interface IDetectionPipeline
 {
     /// <summary>Runs all enabled detectors against <paramref name="ctx"/> and returns the aggregated <see cref="PipelineResult"/>.</summary>
-    [Count("sentinel.scans")]
-    [Histogram("sentinel.scan.ms")]
+    [Count("ai.sentinel.scans")]
+    [Histogram("ai.sentinel.scan.duration", Unit = "s")]
     ValueTask<PipelineResult> RunAsync(SentinelContext ctx, CancellationToken ct);
 
     /// <summary>The enabled redacting detectors whose effective action is <see cref="SentinelAction.Redact"/>:
