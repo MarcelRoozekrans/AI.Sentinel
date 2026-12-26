@@ -23,7 +23,7 @@
          OPA wasm ABI, see docs/plans/2026-11-22-rego-aot-spike.md. Only the untyped Wasmtime API is used: the generic
          wrappers give AOT warnings. -->
     <PackageReference Include="Wasmtime" Version="50.0.5" />
-    <PackageReference Include="OpaDotNet.Compilation.Interop" Version="2.3.4" />
+    <PackageReference Include="OpaDotNet.Compilation.Interop" Version="2.4.2" />
   </ItemGroup>
   <ItemGroup>
     <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleToAttribute">
