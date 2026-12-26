@@ -23,7 +23,7 @@
     <DefineConstants>$(DefineConstants);INTEROP_COMPILER</DefineConstants>
   </PropertyGroup>
   <ItemGroup Condition="'$(UseInteropCompiler)' == 'true'">
-    <PackageReference Include="OpaDotNet.Compilation.Interop" Version="2.3.4" />
+    <PackageReference Include="OpaDotNet.Compilation.Interop" Version="2.4.2" />
   </ItemGroup>
   <ItemGroup>
     <Content Include="policy\**\*.rego;policy-unsafe\**\*.rego;inputs\*.json;capabilities.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
